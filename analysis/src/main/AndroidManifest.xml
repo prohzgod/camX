@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Từ Android 12, app chỉ mở được driver OpenCL của hãng nếu khai báo ở đây. MediaPipe cần nó
+             để chạy model trên GPU nhưng không tự khai báo. Máy không có driver vẫn cài được app. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+    </application>
+</manifest>
