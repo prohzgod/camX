@@ -10,7 +10,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 MAX_LENGTH = 3000
-LOG_PATTERN = re.compile(r" [WEF] (CamX|CameraX|Camera\w*|CXCP|AndroidRuntime)\b.*")
+# Bỏ các dòng "at ..." để thấy nguyên nhân thay vì cả stack trace.
+LOG_PATTERN = re.compile(r" [WEF] (CamX|CameraX|Camera\w*|CXCP|AndroidRuntime)\s*: (?!\s*at ).*")
 
 
 def escape(text: str) -> str:
