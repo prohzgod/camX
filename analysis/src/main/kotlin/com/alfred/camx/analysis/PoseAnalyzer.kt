@@ -1,0 +1,243 @@
+package com.alfred.camx.analysis
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+sealed interface AnalysisStatus {
+    data object Starting : AnalysisStatus
+    data class Running(val onGpu: Boolean, val thermalStatus: Int, val performance: Performance) : AnalysisStatus
+
+    /** Máy quá nóng nên tạm dừng phân tích. */
+    data object Overheated : AnalysisStatus
+    data object Failed : AnalysisStatus
+}
+
+/**
+ * Nhận khung hình từ CameraX và phát ra khung xương.
+ *
+ * Mỗi lúc chỉ có một khung hình trong model. Khung tới khi model đang bận bị bỏ, để kết quả luôn
+ * thuộc về hình ảnh mới nhất thay vì xếp hàng và trễ dần.
+ */
+class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
+    private val context = context.applicationContext
+    private val gpuHealth = GpuHealth(this.context)
+    private val powerManager = this.context.getSystemService(PowerManager::class.java)
+    private val pacer = FramePacer()
+    private val tracker = PerformanceTracker()
+
+    /** Luồng duy nhất được chạm vào [detector], [buffer] và [lastTimestampMillis]. */
+    val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "pose-analysis") }
+
+    private val _pose = MutableStateFlow<PoseFrame?>(null)
+
+    /** Khung xương mới nhất, null khi không thấy người. */
+    val pose: StateFlow<PoseFrame?> = _pose.asStateFlow()
+
+    private val _status = MutableStateFlow<AnalysisStatus>(AnalysisStatus.Starting)
+    val status: StateFlow<AnalysisStatus> = _status.asStateFlow()
+
+    private val pending = AtomicReference<PendingFrame?>(null)
+    private var detector: PoseDetector? = null
+    private var buffer: Bitmap? = null
+    private var lastTimestampMillis = 0L
+
+    @Volatile
+    private var onGpu = false
+
+    @Volatile
+    private var previewRotationDegrees = 0
+
+    @Volatile
+    private var thermalStatus = powerManager.currentThermalStatus
+
+    @Volatile
+    private var lastPublishedNanos = 0L
+
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener { thermalStatus = it }
+
+    init {
+        powerManager.addThermalStatusListener(executor, thermalListener)
+    }
+
+    /**
+     * Xóa khung xương và số đo cũ. Gọi khi đổi camera, hoặc khi bật tắt phân tích.
+     *
+     * @param previewRotationDegrees góc xoay từ ảnh của cảm biến sang preview.
+     */
+    fun start(previewRotationDegrees: Int) {
+        this.previewRotationDegrees = previewRotationDegrees
+        pending.set(null)
+        tracker.reset()
+        lastPublishedNanos = 0
+        _pose.value = null
+        _status.value = AnalysisStatus.Starting
+    }
+
+    /** Giao diện gọi khi vẽ [frame] lần đầu, để đo độ trễ mà người dùng thật sự thấy. */
+    fun onDrawn(frame: PoseFrame) = tracker.recordDrawn(System.nanoTime() - frame.capturedAtNanos)
+
+    override fun analyze(image: ImageProxy) {
+        image.use(::analyzeFrame)
+    }
+
+    private fun analyzeFrame(frame: ImageProxy) {
+        val fps = analysisFps(thermalStatus)
+        if (fps == 0) {
+            _pose.value = null
+            _status.value = AnalysisStatus.Overheated
+            return
+        }
+        val sensorNanos = frame.imageInfo.timestamp
+        if (isBusy() || !pacer.accept(sensorNanos, fps)) return
+        val detector = detector
+        if (detector == null) {
+            // Mở model mất tới vài giây, lúc xong thì khung hình này đã cũ.
+            openDetector()
+            return
+        }
+
+        val rotation = frame.imageInfo.rotationDegrees
+        lastTimestampMillis = maxOf(SystemClock.uptimeMillis(), lastTimestampMillis + 1)
+        val now = System.nanoTime()
+        pending.set(
+            PendingFrame(
+                timestampMillis = lastTimestampMillis,
+                capturedAtNanos = captureTimeNanos(sensorNanos, now, SystemClock.elapsedRealtimeNanos()),
+                sentAtNanos = now,
+                rotationDegrees = rotation,
+                photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360),
+            ),
+        )
+        try {
+            detector.detect(frame.copyToBuffer(), rotation, lastTimestampMillis)
+        } catch (e: RuntimeException) {
+            onDetectorError(e)
+        }
+    }
+
+    private fun isBusy(): Boolean {
+        val current = pending.get() ?: return false
+        // Phòng khi MediaPipe bỏ khung hình mà không báo, nếu không phân tích sẽ đứng mãi.
+        return System.nanoTime() - current.sentAtNanos < STUCK_AFTER_NANOS
+    }
+
+    private fun onResult(timestampMillis: Long, landmarks: List<PoseLandmark>) {
+        val now = System.nanoTime()
+        val frame = pending.get()
+        // Kết quả của camera cũ hoặc của khung đã bị coi là kẹt.
+        if (frame == null || frame.timestampMillis != timestampMillis || !pending.compareAndSet(frame, null)) return
+
+        tracker.recordResult(now, now - frame.sentAtNanos)
+        _pose.value = if (landmarks.isEmpty()) {
+            null
+        } else {
+            PoseFrame(
+                landmarks = landmarks.map { it.rotated(frame.rotationDegrees) },
+                photoToPreviewDegrees = frame.photoToPreviewDegrees,
+                capturedAtNanos = frame.capturedAtNanos,
+            )
+        }
+        if (now - lastPublishedNanos >= PUBLISH_EVERY_NANOS) {
+            if (onGpu && lastPublishedNanos == 0L) gpuHealth.onSuccess()
+            lastPublishedNanos = now
+            val status = AnalysisStatus.Running(onGpu, thermalStatus, tracker.snapshot(now))
+            _status.value = status
+            Log.i(TAG, status.toString())
+        }
+    }
+
+    /** Thử GPU trước, hỏng thì dùng CPU. */
+    private fun openDetector() {
+        if (_status.value == AnalysisStatus.Failed) return
+        if (gpuHealth.usable) {
+            gpuHealth.onAttempt()
+            try {
+                createDetector(useGpu = true)
+                return
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "GPU unavailable, using CPU", e)
+                gpuHealth.onFailure()
+            }
+        }
+        try {
+            createDetector(useGpu = false)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Cannot open pose model", e)
+            _status.value = AnalysisStatus.Failed
+        }
+    }
+
+    private fun createDetector(useGpu: Boolean) {
+        var created: PoseDetector? = null
+        created = PoseDetector(context, useGpu, ::onResult) { error ->
+            // Lỗi có thể tới muộn, sau khi model hỏng đã được thay bằng model mới.
+            if (!executor.isShutdown) executor.execute { if (detector === created) onDetectorError(error) }
+        }
+        detector = created
+        onGpu = useGpu
+    }
+
+    /** Chạy trên [executor]. Đóng model hỏng; khung hình sau sẽ mở lại, trên CPU nếu lỗi do GPU. */
+    private fun onDetectorError(error: RuntimeException) {
+        Log.e(TAG, "Pose detection failed, onGpu=$onGpu", error)
+        if (onGpu) {
+            gpuHealth.onFailure()
+        } else {
+            _status.value = AnalysisStatus.Failed
+        }
+        closeDetector()
+        pending.set(null)
+        _pose.value = null
+    }
+
+    private fun closeDetector() {
+        try {
+            detector?.close()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Cannot close pose model cleanly", e)
+        }
+        detector = null
+    }
+
+    private fun ImageProxy.copyToBuffer(): Bitmap {
+        val plane = planes[0]
+        // Một số máy chèn thêm byte ở cuối mỗi hàng, lúc đó phải để CameraX chép từng hàng.
+        if (plane.rowStride != width * plane.pixelStride) return toBitmap()
+        val target = buffer?.takeIf { it.width == width && it.height == height }
+            ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { buffer = it }
+        plane.buffer.rewind()
+        target.copyPixelsFromBuffer(plane.buffer)
+        return target
+    }
+
+    override fun close() {
+        powerManager.removeThermalStatusListener(thermalListener)
+        executor.execute(::closeDetector)
+        executor.shutdown()
+    }
+
+    private class PendingFrame(
+        val timestampMillis: Long,
+        val capturedAtNanos: Long,
+        val sentAtNanos: Long,
+        val rotationDegrees: Int,
+        val photoToPreviewDegrees: Int,
+    )
+
+    private companion object {
+        const val TAG = "CamXPose"
+        const val STUCK_AFTER_NANOS = 2_000_000_000L
+        const val PUBLISH_EVERY_NANOS = 2_000_000_000L
+    }
+}

@@ -11,4 +11,12 @@
     <string name="error_capture">Ảnh chưa được lưu. Hãy kiểm tra bộ nhớ trống rồi thử lại.</string>
     <string name="error_no_viewer">Máy này không có app nào mở được ảnh.</string>
     <string name="retry">Thử lại</string>
+    <string name="skeleton">Khung xương</string>
+    <string name="analysis_starting">Đang mở bộ nhận diện dáng…</string>
+    <string name="analysis_failed">Máy này không chạy được nhận diện dáng.</string>
+    <string name="analysis_overheated">Máy quá nóng, tạm dừng nhận diện dáng.</string>
+    <string name="analysis_rate">%1$s · %2$.0f fps · model %3$.0f ms</string>
+    <string name="analysis_latency">Trễ %1$.0f ms · 95%% dưới %2$.0f ms</string>
+    <string name="analysis_no_person">Chưa thấy người</string>
+    <string name="analysis_thermal">Mức nhiệt %1$d trên 6</string>
 </resources>

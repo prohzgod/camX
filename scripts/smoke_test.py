@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cài APK bản release lên máy ảo, chụp một tấm ảnh qua giao diện và lưu ảnh màn hình.
+"""Cài APK bản release lên máy ảo, chụp ảnh và chờ nhận diện dáng chạy, rồi lưu ảnh màn hình.
 
 Test tự động chạy trên bản debug, nên bước này bắt các lỗi chỉ có ở bản đã rút gọn bằng R8.
 Cách dùng: smoke_test.py app.apk screenshot.png
@@ -10,37 +10,57 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from pathlib import Path
+from typing import TypeVar
 
 PACKAGE = "com.alfred.camx"
 TIMEOUT_SECONDS = 90
+
+T = TypeVar("T")
 
 
 def adb(*args: str) -> bytes:
     return subprocess.run(["adb", *args], check=True, capture_output=True).stdout
 
 
+def screen_nodes() -> list[ET.Element]:
+    try:
+        adb("shell", "rm", "-f", "/sdcard/ui.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
+    except (subprocess.CalledProcessError, ET.ParseError):
+        return []
+
+
 def find_enabled(label: str) -> tuple[int, int] | None:
     """Tâm của nút có nhãn [label], hoặc None nếu nút chưa hiện hoặc đang bị khóa."""
-    try:
-        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-        tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml"))
-    except (subprocess.CalledProcessError, ET.ParseError):
-        return None
-    for node in tree.iter("node"):
+    for node in screen_nodes():
         if node.get("content-desc") == label and node.get("enabled") == "true":
             left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
             return (left + right) // 2, (top + bottom) // 2
     return None
 
 
-def wait_for(label: str) -> tuple[int, int]:
+def find_analysis_rate() -> str | None:
+    """Dòng nhịp phân tích, ví dụ "CPU · 9 fps · model 80 ms", khi đã có khung hình được xử lý."""
+    for node in screen_nodes():
+        if match := re.match(r"(GPU|CPU) · (\d+) fps.*", node.get("text", "")):
+            return match[0] if int(match[2]) > 0 else None
+    return None
+
+
+def wait_for(description: str, find: Callable[[], T | None]) -> T:
     deadline = time.monotonic() + TIMEOUT_SECONDS
     while time.monotonic() < deadline:
-        if position := find_enabled(label):
-            return position
+        if found := find():
+            return found
         time.sleep(1)
-    raise TimeoutError(f"Không thấy nút “{label}” sau {TIMEOUT_SECONDS} giây")
+    raise TimeoutError(f"Không thấy {description} sau {TIMEOUT_SECONDS} giây")
+
+
+def wait_for_button(label: str) -> tuple[int, int]:
+    return wait_for(f"nút “{label}”", lambda: find_enabled(label))
 
 
 def main(apk: str, screenshot: Path) -> int:
@@ -48,9 +68,10 @@ def main(apk: str, screenshot: Path) -> int:
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     try:
-        x, y = wait_for("Take photo")
+        x, y = wait_for_button("Take photo")
         adb("shell", "input", "tap", str(x), str(y))
-        wait_for("Open last photo")
+        wait_for_button("Open last photo")
+        print(f"::notice::Nhận diện dáng trên máy ảo: {wait_for('nhịp phân tích', find_analysis_rate)}")
     except TimeoutError as error:
         print(f"::error::{error}")
         Path("logcat.txt").write_bytes(adb("logcat", "-d"))

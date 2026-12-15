@@ -7,6 +7,9 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- App không cần mạng. Gỡ hẳn quyền này để không thư viện nào gửi được gì ra ngoài. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+
     <!-- allowBackup tắt: app chưa lưu gì ngoài ảnh trong thư viện của máy. -->
     <application
         android:allowBackup="false"

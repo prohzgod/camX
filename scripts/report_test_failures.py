@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""In các test hỏng, kèm log camera của máy ảo, thành chú thích lỗi của GitHub, để đọc ngay trên trang commit.
+"""In lỗi build, các test hỏng và log camera của máy ảo thành chú thích lỗi của GitHub, để đọc ngay trên trang commit.
 
 Cách dùng: report_test_failures.py <thư mục gốc>
 """
@@ -11,14 +11,25 @@ from pathlib import Path
 
 MAX_LENGTH = 3000
 # Bỏ các dòng "at ..." để thấy nguyên nhân thay vì cả stack trace.
-LOG_PATTERN = re.compile(r" [WEF] (CamX|CameraX|Camera\w*|CXCP|AndroidRuntime)\s*: (?!\s*at ).*")
+LOG_PATTERN = re.compile(r" [WEF] (CamX\w*|CameraX|Camera\w*|CXCP|AndroidRuntime)\s*: (?!\s*at ).*")
 
 
 def escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+def build_errors(log: str) -> str:
+    """Phần nguyên nhân trong log của Gradle: lỗi biên dịch và mục "What went wrong"."""
+    compiler = [line for line in log.splitlines() if re.match(r"(e: |ERROR|error: |Missing class)", line)]
+    causes = re.findall(r"\* What went wrong:\n(.*?)\n\* Try:", log, re.DOTALL)
+    return "\n".join(compiler + causes)
+
+
 def main(root: Path) -> None:
+    build_log = root / "build.log"
+    if build_log.exists() and (errors := build_errors(build_log.read_text(errors="replace"))):
+        print(f"::error title=Lỗi build::{escape(errors[:MAX_LENGTH])}")
+        return
     reports = [p for p in root.glob("*/build/**/TEST-*.xml")]
     if not reports:
         print("::error::Không có kết quả test nào: lỗi xảy ra trước khi test chạy")

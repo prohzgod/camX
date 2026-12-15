@@ -8,6 +8,9 @@ import androidx.camera.core.SurfaceRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
+import com.alfred.camx.analysis.AnalysisStatus
+import com.alfred.camx.analysis.PoseAnalyzer
+import com.alfred.camx.analysis.PoseFrame
 import com.alfred.camx.camera.CameraSession
 import com.alfred.camx.camera.Lens
 import kotlinx.coroutines.CancellationException
@@ -22,16 +25,21 @@ data class CameraUiState(
     val lenses: List<Lens> = emptyList(),
     val ready: Boolean = false,
     val capturing: Boolean = false,
+    val skeletonOn: Boolean = true,
     val lastPhoto: Uri? = null,
     @get:StringRes val error: Int? = null,
 )
 
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
-    private val session = CameraSession(application)
+    private val analyzer = PoseAnalyzer(application)
+    private val session = CameraSession(application, analyzer.executor, analyzer)
+    private var previewRotationDegrees = 0
 
     private val _state = MutableStateFlow(CameraUiState())
     val state: StateFlow<CameraUiState> = _state.asStateFlow()
     val surfaceRequest: StateFlow<SurfaceRequest?> = session.surfaceRequest
+    val pose: StateFlow<PoseFrame?> = analyzer.pose
+    val analysisStatus: StateFlow<AnalysisStatus> = analyzer.status
 
     suspend fun openCamera(owner: LifecycleOwner, requested: Lens) {
         _state.update { it.copy(ready = false, error = null) }
@@ -42,7 +50,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 _state.update { it.copy(error = R.string.error_no_camera) }
                 return
             }
-            session.bind(owner, lens)
+            previewRotationDegrees = session.bind(owner, lens)
+            applySkeletonSetting(_state.value.skeletonOn)
             _state.update { it.copy(lens = lens, lenses = lenses, ready = true) }
         } catch (e: CancellationException) {
             throw e
@@ -57,6 +66,19 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             current.copy(lens = current.lenses.firstOrNull { it != current.lens } ?: current.lens)
         }
     }
+
+    fun toggleSkeleton() {
+        val enabled = !_state.value.skeletonOn
+        _state.update { it.copy(skeletonOn = enabled) }
+        applySkeletonSetting(enabled)
+    }
+
+    private fun applySkeletonSetting(enabled: Boolean) {
+        session.setAnalysisEnabled(enabled)
+        analyzer.start(previewRotationDegrees)
+    }
+
+    fun onPoseDrawn(frame: PoseFrame) = analyzer.onDrawn(frame)
 
     fun takePhoto() {
         if (!_state.value.ready || _state.value.capturing) return
@@ -79,6 +101,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun onDeviceOrientation(degrees: Int) = session.setDeviceOrientation(degrees)
 
     fun onNoPhotoViewer() = _state.update { it.copy(error = R.string.error_no_viewer) }
+
+    override fun onCleared() = analyzer.close()
 
     private companion object {
         const val TAG = "CamX"

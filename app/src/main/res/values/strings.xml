@@ -12,4 +12,12 @@
     <string name="error_capture">The photo wasn\'t saved. Check free storage, then try again.</string>
     <string name="error_no_viewer">No app on this device can open the photo.</string>
     <string name="retry">Try again</string>
+    <string name="skeleton">Pose skeleton</string>
+    <string name="analysis_starting">Opening pose detection…</string>
+    <string name="analysis_failed">Pose detection doesn\'t work on this device.</string>
+    <string name="analysis_overheated">Phone is too hot. Pose detection paused.</string>
+    <string name="analysis_rate">%1$s · %2$.0f fps · model %3$.0f ms</string>
+    <string name="analysis_latency">Delay %1$.0f ms · 95%% under %2$.0f ms</string>
+    <string name="analysis_no_person">No person in view</string>
+    <string name="analysis_thermal">Heat level %1$d of 6</string>
 </resources>

@@ -1,0 +1,48 @@
+package com.alfred.camx.analysis
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PerformanceTrackerTest {
+    private val millis = 1_000_000L
+
+    @Test
+    fun emptyTrackerHasNoNumbers() {
+        val performance = PerformanceTracker().snapshot(0)
+        assertEquals(0f, performance.fps, 0f)
+        assertNull(performance.modelMillis)
+        assertNull(performance.latencyMillis)
+        assertNull(performance.latencyP95Millis)
+    }
+
+    @Test
+    fun reportsRateAndPercentiles() {
+        val tracker = PerformanceTracker()
+        for (index in 1..100) {
+            tracker.recordResult(nowNanos = index * 100 * millis, modelNanos = 20 * millis)
+            tracker.recordDrawn(index * millis)
+        }
+
+        val performance = tracker.snapshot(nowNanos = 10_000 * millis)
+
+        assertEquals(10f, performance.fps, 0.01f)
+        assertEquals(20f, performance.modelMillis!!, 0f)
+        assertEquals(50f, performance.latencyMillis!!, 0f)
+        assertEquals(95f, performance.latencyP95Millis!!, 0f)
+    }
+
+    @Test
+    fun onlyRecentSamplesCount() {
+        val tracker = PerformanceTracker()
+        repeat(150) { tracker.recordDrawn(500 * millis) }
+        repeat(150) { tracker.recordDrawn(40 * millis) }
+        tracker.recordResult(0, millis)
+        tracker.recordResult(millis, millis)
+
+        val performance = tracker.snapshot(nowNanos = 10_000 * millis)
+
+        assertEquals(40f, performance.latencyP95Millis!!, 0f)
+        assertEquals(0f, performance.fps, 0f)
+    }
+}

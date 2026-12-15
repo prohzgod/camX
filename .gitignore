@@ -23,3 +23,8 @@ pose-data/images/
 
 __pycache__/
 .DS_Store
+
+# File tạm của CI
+build.log
+logcat.txt
+screenshot.png

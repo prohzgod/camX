@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.alfred.camx.camera.Lens
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -91,7 +92,23 @@ fun CameraScreen(viewModel: CameraViewModel = viewModel()) {
             contentAlignment = Alignment.Center,
         ) {
             surfaceRequest?.let { request ->
-                CameraXViewfinder(surfaceRequest = request, modifier = Modifier.aspectRatio(3f / 4f))
+                Box(Modifier.aspectRatio(3f / 4f)) {
+                    CameraXViewfinder(surfaceRequest = request, modifier = Modifier.fillMaxSize())
+                    if (state.skeletonOn) {
+                        SkeletonOverlay(
+                            pose = viewModel.pose,
+                            mirrored = state.lens == Lens.FRONT,
+                            onDrawn = viewModel::onPoseDrawn,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        AnalysisPanel(viewModel.analysisStatus, Modifier.align(Alignment.TopStart))
+                    }
+                    SkeletonToggle(
+                        checked = state.skeletonOn,
+                        onToggle = viewModel::toggleSkeleton,
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                }
             }
             state.error?.let { error ->
                 ErrorMessage(

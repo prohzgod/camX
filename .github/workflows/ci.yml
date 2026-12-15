@@ -51,9 +51,21 @@ jobs:
           command -v cargo-ndk || cargo install cargo-ndk --version 4.1.2 --locked
 
       - name: Build, lint and unit tests
-        run: ./gradlew lintDebug testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest
+        run: |
+          set -o pipefail
+          ./gradlew --continue lintDebug testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest 2>&1 | tee build.log
+          rm build.log
       - name: Check 16 KB alignment
         run: python3 scripts/check_16kb.py app/build/outputs/apk/*/*.apk
+      - name: Check that the app cannot go online
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          permissions=$("$aapt2" dump permissions app/build/outputs/apk/release/app-release.apk)
+          echo "$permissions"
+          if grep -q android.permission.INTERNET <<< "$permissions"; then
+            echo "::error::App có quyền INTERNET, trái với cam kết xử lý hoàn toàn trên máy"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: camx-debug-apk
@@ -72,7 +84,7 @@ jobs:
           target: google_apis
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: |
-            ./gradlew --continue :imaging:connectedDebugAndroidTest :app:connectedDebugAndroidTest || { adb logcat -d > logcat.txt; exit 1; }
+            ./gradlew --continue :imaging:connectedDebugAndroidTest :analysis:connectedDebugAndroidTest :app:connectedDebugAndroidTest || { adb logcat -d > logcat.txt; exit 1; }
             python3 scripts/smoke_test.py app/build/outputs/apk/release/app-release.apk screenshot.png
       - name: Upload screenshot
         if: ${{ !cancelled() }}
