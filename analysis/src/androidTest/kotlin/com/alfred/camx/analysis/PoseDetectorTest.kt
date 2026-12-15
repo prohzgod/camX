@@ -41,15 +41,25 @@ class PoseDetectorTest {
 
     @Test
     fun findsTheSamePersonInEverySensorOrientation() {
-        val upright = detectUpright(0)
-        assertEquals(33, upright.size)
+        val joints = listOf(
+            PoseJoint.NOSE,
+            PoseJoint.LEFT_SHOULDER,
+            PoseJoint.RIGHT_SHOULDER,
+            PoseJoint.LEFT_HIP,
+            PoseJoint.RIGHT_HIP,
+        )
+        val found = listOf(0, 90, 180, 270).associateWith(::detectUpright)
+        val report = found.entries.joinToString("\n") { (degrees, landmarks) ->
+            "$degrees°: " + joints.joinToString { joint ->
+                landmarks.getOrNull(joint)?.let { "%d (%.2f, %.2f)".format(joint, it.x, it.y) } ?: "$joint missing"
+            }
+        }
 
-        for (degrees in listOf(90, 180, 270)) {
-            val turned = detectUpright(degrees)
-            assertEquals("$degrees°", 33, turned.size)
-            for (joint in listOf(PoseJoint.NOSE, PoseJoint.LEFT_SHOULDER, PoseJoint.RIGHT_SHOULDER, PoseJoint.LEFT_HIP)) {
-                assertEquals("x of $joint at $degrees°", upright[joint].x, turned[joint].x, 0.05f)
-                assertEquals("y of $joint at $degrees°", upright[joint].y, turned[joint].y, 0.05f)
+        for (landmarks in found.values) {
+            assertEquals(report, 33, landmarks.size)
+            for (joint in joints) {
+                assertEquals(report, found.getValue(0)[joint].x, landmarks[joint].x, 0.05f)
+                assertEquals(report, found.getValue(0)[joint].y, landmarks[joint].y, 0.05f)
             }
         }
     }
