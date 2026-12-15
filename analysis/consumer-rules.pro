@@ -1,5 +1,7 @@
 # MediaPipe gọi các lớp này từ mã native và đọc trường protobuf bằng reflection.
 -keep class com.google.mediapipe.** { *; }
+# Flogger dò tên lớp gọi nó trên stack trace. Đổi tên hoặc gộp hàm thì app văng khi mở model.
+-keep class com.google.common.flogger.** { *; }
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
 
 # Chỉ dùng lúc biên dịch hoặc công cụ đo của MediaPipe, không có trong AAR.
