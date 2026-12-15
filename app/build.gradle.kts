@@ -18,9 +18,25 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Khớp với các ABI mà lõi Rust được build, để máy 32-bit không cài nhầm bản thiếu thư viện.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+    signingConfigs {
+        // Khóa công khai, chỉ để bản cài thử sau đè được lên bản trước. Bản lên Google Play phải
+        // ký bằng khóa riêng, không nằm trong repo.
+        create("trial") {
+            storeFile = rootProject.file("signing/trial.keystore")
+            storePassword = "android"
+            keyAlias = "trial"
+            keyPassword = "android"
+        }
     }
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("trial")
+        }
         release {
+            signingConfig = signingConfigs.getByName("trial")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

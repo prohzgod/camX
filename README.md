@@ -25,8 +25,23 @@ cargo install cargo-ndk --version 4.1.2 --locked
 (cd rust && cargo test)                 # test lõi hậu kỳ, không cần điện thoại
 ```
 
-Gradle tự build lõi Rust. Không muốn cài gì thì lấy `camx-debug-apk` trong tab Actions của lần chạy mới nhất.
-Mỗi lần CI ký bằng một khóa debug khác nhau, nên phải gỡ bản cũ trước khi cài bản mới.
+Gradle tự build lõi Rust.
+
+## Cài thử không cần build
+
+Tải file APK ở trang [Releases](https://github.com/prohzgod/camX/releases). Cần Android 10 trở lên, máy 64-bit.
+Bản sau cài đè được lên bản trước.
+
+## Phát hành bản cài thử
+
+Tăng `versionCode` và `versionName` trong `app/build.gradle.kts`, commit lên `main`, rồi gắn tag trùng tên:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+GitHub Actions build APK, chạy thử trên máy ảo rồi đăng lên Releases. APK ký bằng `signing/trial.keystore`,
+một khóa công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng khóa riêng, không commit vào repo.
 
 ## Cấu trúc
 

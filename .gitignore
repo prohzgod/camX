@@ -15,6 +15,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+# Ngoại lệ: khóa dùng chung cho bản cài thử, không dùng để lên Google Play.
+!signing/trial.keystore
 
 # Ảnh gốc để tạo dáng mẫu: repo này public, không đưa ảnh người lên đây.
 pose-data/images/
