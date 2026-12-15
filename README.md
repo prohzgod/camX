@@ -2,7 +2,8 @@
 
 App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem. Xử lý hoàn toàn trên máy, không cần mạng.
 
-**Đang ở giai đoạn 1:** xem trước, chụp, đổi camera trước sau, lưu ảnh. Chưa có gợi ý dáng và bố cục.
+**Đang ở giai đoạn 2:** chụp ảnh, và vẽ khung xương của người trong khung hình kèm số đo độ trễ. Chưa có gợi ý
+dáng và bố cục.
 Lộ trình đầy đủ: [docs/plan.md](docs/plan.md).
 
 ## Cần cài
@@ -46,10 +47,16 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 | Thư mục | Nhiệm vụ |
 | --- | --- |
 | `app/` | Giao diện Compose, xin quyền, trạng thái màn hình |
-| `camera/` | CameraX: preview, chụp, lưu ảnh |
+| `camera/` | CameraX: preview, phân tích, chụp, lưu ảnh |
+| `analysis/` | Nhận diện khung xương bằng MediaPipe, giữ nhịp, đo độ trễ |
 | `imaging/` | Cầu nối Kotlin tới lõi hậu kỳ |
 | `rust/crates/imaging-core` | Thuật toán xử lý ảnh, không phụ thuộc Android |
 | `rust/crates/imaging-jni` | Lớp JNI mỏng, đọc thẳng vùng nhớ của Bitmap |
 | `pose-data/` | Nguồn và giấy phép của ảnh dùng để tạo dáng mẫu |
 
-Module `analysis`, `guidance` và `poses` trong plan sẽ được thêm khi tới giai đoạn cần chúng.
+App không xin quyền Internet, và CI chặn bản build nào có quyền này.
+
+Model nhận diện dáng (MediaPipe Pose Landmarker lite, Google, giấy phép Apache 2.0) được Gradle tải về lúc build và
+kiểm tra mã SHA-256.
+
+Module `guidance` và `poses` trong plan sẽ được thêm khi tới giai đoạn cần chúng.

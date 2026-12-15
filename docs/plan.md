@@ -41,7 +41,7 @@ Việc quay người mẫu chạy song song từ tuần 3, để tuần 5 đã c
 | Giai đoạn | Tuần | Việc chính | Điều kiện để đi tiếp |
 | --- | --- | --- | --- |
 | 1. Khung app | 1 | Repo nhiều module, CI, preview, chụp, lưu ảnh, thư viện Rust build được | Chụp và lưu được ảnh trên 2 máy thật |
-| 2. Nhận diện dáng | 2–3 | MediaPipe trên GPU, vẽ khung xương, làm mượt, đo độ trễ và nhiệt | 95% khung xương vẽ ra trễ dưới 120 ms |
+| 2. Nhận diện dáng | 2–3 | MediaPipe trên GPU, vẽ khung xương, đo độ trễ và nhiệt | 95% khung xương vẽ ra trễ dưới 120 ms |
 | 3. Gợi ý bố cục | 4 | 5 luật, thứ tự ưu tiên, câu gợi ý, cảm biến nghiêng máy | 5 người thử hiểu gợi ý mà không cần giải thích |
 | 4. Dáng mẫu | 5–7 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, công cụ chấm điểm và sửa nhãn | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
 | 5. Hậu kỳ Rust | 8–9 | Pipeline chỉnh ảnh, 8 đến 10 bộ lọc, màn hình chỉnh ảnh | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
@@ -66,13 +66,13 @@ flowchart TD
     capture --> rust[Hậu kỳ Rust] --> gallery[Thư viện ảnh của máy]
 ```
 
-Mọi khung hình được xử lý trên máy và không gửi đi đâu.
+Mọi khung hình được xử lý trên máy và không gửi đi đâu. App không có quyền Internet, kể cả cho thư viện bên thứ ba.
 
 | Module | Nhiệm vụ | Ngôn ngữ |
 | --- | --- | --- |
 | `:app` | Màn hình camera, chỉnh ảnh, cài đặt | Kotlin, Compose |
 | `:camera` | Cấu hình CameraX, chụp, lưu ảnh | Kotlin |
-| `:analysis` | Chạy MediaPipe, làm mượt, điều tiết nhịp | Kotlin |
+| `:analysis` | Chạy MediaPipe, điều tiết nhịp theo nhiệt, đo độ trễ | Kotlin |
 | `:guidance` | Luật bố cục, so khớp dáng, chọn gợi ý | Kotlin thuần |
 | `:poses` | File dáng mẫu và bộ đọc | Kotlin |
 | `:imaging` | Cầu nối JNI tới lõi hậu kỳ | Kotlin, Rust |
@@ -155,7 +155,7 @@ Rủi ro lớn nhất là gợi ý đúng kỹ thuật nhưng ảnh không đẹ
 | Rủi ro | Dấu hiệu | Cách xử lý |
 | --- | --- | --- |
 | Gợi ý không làm ảnh đẹp hơn | Người chấm chọn ảnh có gợi ý dưới 60% | Sửa thư viện dáng và luật trước khi thêm tính năng |
-| Gợi ý nhấp nháy, gây rối | Chữ đổi nhiều hơn 1 lần mỗi giây | Làm mượt bằng One Euro filter, lỗi kéo dài 0,5 giây mới hiện |
+| Gợi ý nhấp nháy, gây rối | Chữ đổi nhiều hơn 1 lần mỗi giây | MediaPipe đã làm mượt khớp bằng One Euro filter, lỗi kéo dài 0,5 giây mới hiện gợi ý |
 | Nhận diện sai khi mặc đồ rộng, ngồi, quay lưng | Khung xương nhảy lung tung | Ẩn gợi ý dáng khi độ tin cậy thấp, giữ gợi ý bố cục |
 | GPU lỗi trên một số dòng máy | Crash hoặc kết quả rỗng | Tự chuyển sang CPU, ghi nhớ theo từng máy |
 | Dáng mẫu vướng bản quyền | Không truy được nguồn | Script từ chối đóng gói dáng thiếu nguồn hoặc giấy phép |
