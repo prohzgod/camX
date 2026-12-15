@@ -5,7 +5,6 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.annotation.MainThread
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -22,13 +21,14 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /** Giữ preview và chụp ảnh trên cùng một pipeline CameraX, cùng tỉ lệ 4:3. */
-@MainThread
 class CameraSession(context: Context) {
     private val context = context.applicationContext
 
@@ -56,11 +56,18 @@ class CameraSession(context: Context) {
         return Lens.entries.filter { provider.hasCamera(it.selector) }
     }
 
-    /** Mở [lens] và tự đóng, mở lại theo vòng đời của [owner]. */
+    /**
+     * Mở [lens] và tự đóng, mở lại theo vòng đời của [owner].
+     *
+     * CameraX chỉ cho bind trên main thread, nhưng `awaitInstance` có thể trả về ở luồng khác
+     * tùy dispatcher của nơi gọi, nên phải chuyển luồng ngay tại đây.
+     */
     suspend fun bind(owner: LifecycleOwner, lens: Lens) {
         val provider = ProcessCameraProvider.awaitInstance(context)
-        provider.unbindAll()
-        provider.bindToLifecycle(owner, lens.selector, preview, imageCapture)
+        withContext(Dispatchers.Main.immediate) {
+            provider.unbindAll()
+            provider.bindToLifecycle(owner, lens.selector, preview, imageCapture)
+        }
     }
 
     /** Cập nhật góc cầm máy, lấy từ `OrientationEventListener`. */
