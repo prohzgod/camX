@@ -1,0 +1,65 @@
+package com.alfred.camx
+
+import android.Manifest
+import android.provider.MediaStore
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CaptureTest {
+    private val compose = createAndroidComposeRule<MainActivity>()
+
+    // Cấp quyền trước khi mở activity, nếu không hộp thoại hệ thống sẽ che màn hình.
+    @get:Rule
+    val rules: RuleChain = RuleChain
+        .outerRule(GrantPermissionRule.grant(Manifest.permission.CAMERA))
+        .around(compose)
+
+    @Test
+    fun shutterSavesAPhotoToTheGallery() {
+        val before = savedPhotos()
+        val shutter = compose.activity.getString(R.string.take_photo)
+        val lastPhoto = compose.activity.getString(R.string.open_last_photo)
+
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            compose.onAllNodes(hasContentDescription(shutter) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription(shutter).performClick()
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            compose.onAllNodes(hasContentDescription(lastPhoto)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val added = savedPhotos() - before.keys
+        assertEquals(1, added.size)
+        assertTrue("Photo is empty", added.values.single() > 0)
+    }
+
+    /** Id và dung lượng ảnh do app tạo trong Pictures/CamX. */
+    private fun savedPhotos(): Map<Long, Long> {
+        val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE)
+        return compose.activity.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+            arrayOf("Pictures/CamX/"),
+            null,
+        )!!.use { cursor ->
+            buildMap { while (cursor.moveToNext()) put(cursor.getLong(0), cursor.getLong(1)) }
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 60_000L
+    }
+}

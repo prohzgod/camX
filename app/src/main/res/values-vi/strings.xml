@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="take_photo">Chụp ảnh</string>
+    <string name="switch_camera">Đổi camera</string>
+    <string name="open_last_photo">Mở ảnh vừa chụp</string>
+    <string name="permission_rationale">CamX cần quyền camera để hiện khung hình và chụp ảnh.</string>
+    <string name="allow_camera">Cho phép camera</string>
+    <string name="open_settings">Mở cài đặt</string>
+    <string name="error_camera">Không mở được camera. Hãy tắt app khác đang dùng camera rồi thử lại.</string>
+    <string name="error_no_camera">Máy này không có camera.</string>
+    <string name="error_capture">Ảnh chưa được lưu. Hãy kiểm tra bộ nhớ trống rồi thử lại.</string>
+    <string name="error_no_viewer">Máy này không có app nào mở được ảnh.</string>
+    <string name="retry">Thử lại</string>
+</resources>

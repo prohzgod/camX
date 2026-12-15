@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">CamX</string>
+    <string name="take_photo">Take photo</string>
+    <string name="switch_camera">Switch camera</string>
+    <string name="open_last_photo">Open last photo</string>
+    <string name="permission_rationale">CamX needs the camera to show the preview and take photos.</string>
+    <string name="allow_camera">Allow camera</string>
+    <string name="open_settings">Open settings</string>
+    <string name="error_camera">Can\'t open the camera. Close other apps that use it, then try again.</string>
+    <string name="error_no_camera">No camera found on this device.</string>
+    <string name="error_capture">The photo wasn\'t saved. Check free storage, then try again.</string>
+    <string name="error_no_viewer">No app on this device can open the photo.</string>
+    <string name="retry">Try again</string>
+</resources>

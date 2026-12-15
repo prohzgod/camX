@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bốn góc khung ngắm -->
+    <path
+        android:pathData="M32,42v-10h10M66,32h10v10M76,66v10h-10M42,76h-10v-10"
+        android:strokeColor="#F2EFE6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+    <!-- Người tạo dáng: một tay giơ lên, một tay chống hông -->
+    <path
+        android:fillColor="#F4B942"
+        android:pathData="M54,37m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <path
+        android:pathData="M54,45v13M54,47l8,-4l3,-7M54,47l-7,5l6,5M54,58l-5,13M54,58l6,13"
+        android:strokeColor="#F4B942"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+</vector>
