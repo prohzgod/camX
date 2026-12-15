@@ -36,7 +36,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     private val pacer = FramePacer()
     private val tracker = PerformanceTracker()
 
-    /** Luồng duy nhất được chạm vào [detector], [buffer] và [lastTimestampMillis]. */
+    /** Luồng duy nhất được chạm vào [detector], [buffer], [upright] và [lastTimestampMillis]. */
     val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "pose-analysis") }
 
     private val _pose = MutableStateFlow<PoseFrame?>(null)
@@ -50,6 +50,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     private val pending = AtomicReference<PendingFrame?>(null)
     private var detector: PoseDetector? = null
     private var buffer: Bitmap? = null
+    private val upright = UprightBitmap()
     private var lastTimestampMillis = 0L
 
     @Volatile
@@ -108,6 +109,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         }
 
         val rotation = frame.imageInfo.rotationDegrees
+        val bitmap = upright.rotate(frame.copyToBuffer(), rotation)
         lastTimestampMillis = maxOf(SystemClock.uptimeMillis(), lastTimestampMillis + 1)
         val now = System.nanoTime()
         pending.set(
@@ -115,12 +117,11 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 timestampMillis = lastTimestampMillis,
                 capturedAtNanos = captureTimeNanos(sensorNanos, now, SystemClock.elapsedRealtimeNanos()),
                 sentAtNanos = now,
-                rotationDegrees = rotation,
                 photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360),
             ),
         )
         try {
-            detector.detect(frame.copyToBuffer(), rotation, lastTimestampMillis)
+            detector.detect(bitmap, lastTimestampMillis)
         } catch (e: RuntimeException) {
             onDetectorError(e)
         }
@@ -143,7 +144,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
             null
         } else {
             PoseFrame(
-                landmarks = landmarks.map { it.rotated(frame.rotationDegrees) },
+                landmarks = landmarks,
                 photoToPreviewDegrees = frame.photoToPreviewDegrees,
                 capturedAtNanos = frame.capturedAtNanos,
             )
@@ -231,7 +232,6 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val timestampMillis: Long,
         val capturedAtNanos: Long,
         val sentAtNanos: Long,
-        val rotationDegrees: Int,
         val photoToPreviewDegrees: Int,
     )
 

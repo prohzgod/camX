@@ -32,10 +32,10 @@ class PoseDetectorTest {
             onResult = { _, landmarks -> results.offer(Result.success(landmarks)) },
             onError = { results.offer(Result.failure(it)) },
         ).use { detector ->
-            detector.detect(photo().turned(-degrees), degrees, timestampMillis = 1)
+            detector.detect(UprightBitmap().rotate(photo().turned(-degrees), degrees), timestampMillis = 1)
             val result = results.poll(30, TimeUnit.SECONDS)
             assertNotNull("No result for $degrees°", result)
-            result!!.getOrThrow().map { it.rotated(degrees) }
+            result!!.getOrThrow()
         }
     }
 
@@ -68,7 +68,7 @@ class PoseDetectorTest {
     fun emptySceneGivesNoLandmarks() {
         val results = ArrayBlockingQueue<List<PoseLandmark>>(1)
         PoseDetector(instrumentation.targetContext, useGpu = false, { _, it -> results.offer(it) }, { throw it }).use {
-            it.detect(Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888), 90, timestampMillis = 1)
+            it.detect(Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888), timestampMillis = 1)
             assertTrue(results.poll(30, TimeUnit.SECONDS)!!.isEmpty())
         }
     }

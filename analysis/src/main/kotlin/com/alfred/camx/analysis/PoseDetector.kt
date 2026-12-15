@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
-import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 
@@ -16,8 +15,8 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
  * Chỉ theo dõi một người: ở chế độ này MediaPipe tự làm mượt khớp bằng One Euro filter, nên
  * không lọc thêm lần nữa, vì lọc hai lần chỉ làm tăng độ trễ.
  *
- * @param onResult nhận timestamp và các khớp, theo tọa độ của bitmap đầu vào, chưa xoay.
- *   Danh sách rỗng nếu không thấy người.
+ * @param onResult nhận timestamp và các khớp, theo tọa độ của bitmap đầu vào. Danh sách rỗng nếu
+ *   không thấy người.
  */
 internal class PoseDetector(
     context: Context,
@@ -47,13 +46,11 @@ internal class PoseDetector(
     /**
      * Gửi một khung hình. MediaPipe chép [bitmap] trước khi hàm này trả về, nên dùng lại được ngay.
      *
-     * @param rotationDegrees góc xoay theo chiều kim đồng hồ để người trong ảnh đứng thẳng.
+     * @param bitmap ảnh đã xoay đúng chiều, xem [UprightBitmap].
      * @param timestampMillis phải tăng dần giữa các lần gọi.
      */
-    fun detect(bitmap: Bitmap, rotationDegrees: Int, timestampMillis: Long) {
-        val options = ImageProcessingOptions.builder().setRotationDegrees(rotationDegrees).build()
-        landmarker.detectAsync(BitmapImageBuilder(bitmap).build(), options, timestampMillis)
-    }
+    fun detect(bitmap: Bitmap, timestampMillis: Long) =
+        landmarker.detectAsync(BitmapImageBuilder(bitmap).build(), timestampMillis)
 
     override fun close() = landmarker.close()
 }
