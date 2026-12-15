@@ -1,0 +1,182 @@
+# Kế hoạch CamX
+
+Cập nhật 15/12/2026
+
+## Mục tiêu và quyết định đã chốt
+
+CamX (`com.alfred.camx`) là app camera Android nhìn khung hình đang preview và gợi ý ngay dáng đứng, bố cục, hoàn toàn trên máy và không cần mạng. Bản beta đầu tiên dự kiến sau 10 tuần, tính cho một người làm toàn thời gian.
+
+| Hạng mục | Quyết định | Lý do |
+| --- | --- | --- |
+| Nền tảng | Android trước | Dễ cài và thử trên nhiều máy thật |
+| Ngôn ngữ chính | Kotlin, Jetpack Compose | Gần API camera nhất, ít lớp trung gian |
+| Camera | CameraX | Preview, phân tích và chụp chạy chung một pipeline |
+| Nhận diện dáng | MediaPipe Pose Landmarker, bản lite | Có sẵn tracking, 33 điểm trên cơ thể |
+| Hậu kỳ | Rust, chạy sau khi chụp | Xử lý ảnh full-res trên CPU, dùng lại được cho iOS |
+| Dáng mẫu | Thư viện lớn, mở rộng liên tục | Đây là phần quyết định chất lượng gợi ý |
+
+Rust không tham gia luồng real-time. Phần nặng ở đó là chạy model trên GPU, còn phép tính góc trên 33 điểm thì Kotlin dư sức.
+
+## Phạm vi bản đầu
+
+Bản đầu tập trung vào một việc: chụp chân dung một người, gợi ý rõ ràng và không giật.
+
+| Có trong bản đầu | Để sau |
+| --- | --- |
+| Ảnh một người, camera trước và sau | Ảnh đôi, ảnh nhóm, video |
+| 5 luật bố cục: nghiêng máy, cắt khớp, khoảng trống trên đầu, vị trí chủ thể, ngược sáng | Đường dẫn, đối xứng, bố cục ảnh phong cảnh |
+| 200 dáng mẫu, lọc theo cỡ khung và tư thế | Trên 1.000 dáng, người dùng tự đóng góp |
+| Người dùng tự chọn loại cảnh | Model tự nhận cảnh |
+| Hậu kỳ: xoay thẳng, cắt, sáng và màu, bộ lọc LUT | Xóa vật thể, làm đẹp da, RAW |
+| Chạy offline hoàn toàn | Gợi ý bằng model trên cloud, NPU, iOS |
+
+Mỗi lúc app chỉ hiện **một** gợi ý. Thứ tự ưu tiên: cắt vào khớp, nghiêng máy, ngược sáng, vị trí chủ thể, rồi mới tới dáng.
+
+## Lộ trình
+
+Sáu giai đoạn, mỗi giai đoạn kết thúc bằng một bản cài được và một điều kiện phải đạt. Chưa đạt thì sửa tiếp, không chồng thêm tính năng.
+
+Việc quay người mẫu chạy song song từ tuần 3, để tuần 5 đã có sẵn video đưa vào quy trình tạo dáng. Phép thử ở giai đoạn 4 là chụp cùng một người hai lần, có và không có gợi ý, rồi đưa cặp ảnh cho người khác chọn mà không nói ảnh nào là ảnh nào.
+
+| Giai đoạn | Tuần | Việc chính | Điều kiện để đi tiếp |
+| --- | --- | --- | --- |
+| 1. Khung app | 1 | Repo nhiều module, CI, preview, chụp, lưu ảnh, thư viện Rust build được | Chụp và lưu được ảnh trên 2 máy thật |
+| 2. Nhận diện dáng | 2–3 | MediaPipe trên GPU, vẽ khung xương, làm mượt, đo độ trễ và nhiệt | 95% khung xương vẽ ra trễ dưới 120 ms |
+| 3. Gợi ý bố cục | 4 | 5 luật, thứ tự ưu tiên, câu gợi ý, cảm biến nghiêng máy | 5 người thử hiểu gợi ý mà không cần giải thích |
+| 4. Dáng mẫu | 5–7 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, công cụ chấm điểm và sửa nhãn | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
+| 5. Hậu kỳ Rust | 8–9 | Pipeline chỉnh ảnh, 8 đến 10 bộ lọc, màn hình chỉnh ảnh | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
+| 6. Beta | 10 | Phát hành thử trên Play, thu lỗi, sửa theo phản hồi | 20 người dùng thử, 99% phiên không crash |
+
+**Sau beta:** nếu dùng tài khoản Play cá nhân tạo sau ngày 13/11/2023, Google yêu cầu [ít nhất 12 người thử liên tục 14 ngày](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) trước khi được xin phát hành chính thức. Vì vậy ngày lên Play sớm nhất là khoảng 2 tuần sau khi beta bắt đầu.
+
+## Kiến trúc
+
+Camera tách thành ba nhánh độc lập: hiển thị, phân tích và chụp. Nhánh phân tích chậm hay lỗi thì preview và nút chụp vẫn chạy bình thường.
+
+```mermaid
+flowchart TD
+    camera[CameraX] --> preview[Preview]
+    camera --> analysis[Phân tích<br>MediaPipe, 640 × 480, 10–15 fps]
+    camera --> capture[Ảnh chụp full-res]
+    analysis --> guidance[Bộ chọn gợi ý]
+    sensor[Cảm biến trọng lực] --> guidance
+    poses[Thư viện dáng] --> guidance
+    pipeline[Quy trình tạo dáng<br>Python, trên máy tính] -.-> poses
+    guidance --> overlay[Lớp gợi ý] --> preview
+    capture --> rust[Hậu kỳ Rust] --> gallery[Thư viện ảnh của máy]
+```
+
+Mọi khung hình được xử lý trên máy và không gửi đi đâu.
+
+| Module | Nhiệm vụ | Ngôn ngữ |
+| --- | --- | --- |
+| `:app` | Màn hình camera, chỉnh ảnh, cài đặt | Kotlin, Compose |
+| `:camera` | Cấu hình CameraX, chụp, lưu ảnh | Kotlin |
+| `:analysis` | Chạy MediaPipe, làm mượt, điều tiết nhịp | Kotlin |
+| `:guidance` | Luật bố cục, so khớp dáng, chọn gợi ý | Kotlin thuần |
+| `:poses` | File dáng mẫu và bộ đọc | Kotlin |
+| `:imaging` | Cầu nối JNI tới lõi hậu kỳ | Kotlin, Rust |
+| `tools/pose-pipeline` | Tạo và kiểm tra dáng mẫu | Python |
+
+`:guidance` không phụ thuộc Android, nên có thể test trên máy tính bằng dữ liệu khung xương đã ghi lại. Nhờ vậy, sửa một luật gợi ý không cần cầm điện thoại ra chụp lại từ đầu.
+
+## Thư viện dáng mẫu
+
+Số dáng có thể tăng gần như không giới hạn, vì app chỉ lưu tọa độ khớp và nhãn, không lưu ảnh. Một dáng nặng khoảng 0,5 KB, nên 1.000 dáng chỉ khoảng 0,5 MB. Giới hạn thật là chất lượng: dáng trùng nhau hoặc xấu làm gợi ý kém đi.
+
+**Mốc số lượng:** 30 dáng chọn tay để thử thuật toán, 200 dáng cho beta, trên 1.000 dáng sau beta. Dù thư viện lớn tới đâu, màn hình chỉ đưa ra 3 dáng hợp nhất.
+
+### Nguồn dáng
+
+| Nguồn | Dùng thế nào | Điều kiện |
+| --- | --- | --- |
+| Ảnh và video tự chụp | Nguồn chính, gồm ảnh đã có và ảnh chụp mới. Nhanh nhất là quay video người mẫu đổi dáng liên tục rồi tách khung hình | Có giấy đồng ý sử dụng hình ảnh |
+| Chỉnh từ dáng có sẵn | Lật trái phải, đổi vị trí tay hoặc chân bằng công cụ chỉnh khớp | Người duyệt lại từng dáng |
+| Ảnh trên mạng | Ảnh có giấy phép rõ ràng: CC0, CC BY hoặc đã xin phép. Bắt đầu từ bộ Open Images, lọc ảnh có người | Open Images ghi ảnh là CC BY 2.0, nhưng phải [tự kiểm tra giấy phép từng ảnh](https://www.github.com/openimages/dataset/blob/main/READMEV2.md) và ghi nguồn |
+| Unsplash Lite Dataset | Chỉ để thử thuật toán nội bộ, không đưa vào app | [Điều khoản](https://huggingface.co/datasets/image-search-2/unsplash_lite_image_dataset/commit/c9ab866576b08dd92819e413fc0b3853757da304) cho train nội bộ, cấm phát hành lại dữ liệu |
+| Người dùng đóng góp | Sau beta, chỉ gửi tọa độ khớp | Người dùng chủ động bật |
+
+**Không dùng:** Pexels API, vì [họ cấm gom ảnh làm dataset hoặc phát triển model](https://help.pexels.com/hc/de-de/articles/900005880463) khi chưa được cho phép. Ảnh Unsplash thường cũng [bị hạn chế cho mục đích AI](https://help.unsplash.com/articles/2612332-what-do-you-mean-by-compiling-photos-to-replicate-a-similar-or-competing-service). Ảnh cào từ Pinterest hay Instagram có rủi ro bản quyền và quyền hình ảnh.
+
+### Quy trình biến ảnh thành dáng
+
+1. Chạy MediaPipe bản heavy trên máy tính để lấy 33 điểm khớp.
+2. Loại ảnh có khớp chính bị che hoặc độ tin cậy dưới 0,8.
+3. Chuẩn hóa theo tâm hông và chiều dài thân, rồi tính góc khớp.
+4. Gom các dáng gần giống nhau, giữ lại một dáng đại diện mỗi nhóm.
+5. Ba người chấm từ 1 đến 5, giữ dáng có điểm trung bình từ 4 trở lên.
+6. Gắn nhãn: cỡ khung, đứng, ngồi, tựa, cảnh, đạo cụ, độ khó.
+7. Ghi nguồn và giấy phép vào từng dáng, rồi đóng gói thành file cho app.
+
+Các bước 1 đến 4 và bước 7 chạy tự động bằng script Python. Con người chỉ chấm điểm và sửa nhãn.
+
+### Cách app chọn dáng
+
+App lọc theo cỡ khung và cảnh, so góc khớp hiện tại với các dáng còn lại, rồi chọn 3 dáng vừa đẹp vừa dễ chuyển sang từ tư thế đang đứng. Khi người dùng chọn một dáng, app vẽ bóng dáng lên preview và nhắc khớp lệch nhiều nhất trước.
+
+## Hậu kỳ bằng Rust
+
+Rust nhận ảnh đã chụp và công thức chỉnh, rồi trả về ảnh mới. Ảnh gốc luôn được giữ nguyên, nên người dùng có thể chỉnh lại bất cứ lúc nào.
+
+**Thứ tự xử lý:** xoay thẳng và cắt, cân bằng trắng, phơi sáng và tương phản, bộ lọc LUT, làm nét, lưu JPEG kèm EXIF.
+
+| Vấn đề | Cách làm |
+| --- | --- |
+| Ranh giới Kotlin và Rust | 3 đến 4 hàm JNI viết tay, Rust đọc thẳng vùng nhớ của Bitmap để tránh copy |
+| Xem trước khi chỉnh | Dùng chung code Rust trên ảnh thu nhỏ khoảng 2 MP, nên ảnh xem trước giống ảnh lưu |
+| Bộ nhớ | Ảnh 12 MP chiếm khoảng 48 MB khi giải nén, xử lý theo dải và chạy song song nhiều nhân |
+| Lỗi trong Rust | Bắt mọi panic ở ranh giới JNI, trả mã lỗi về Kotlin, app không bị văng |
+| Kiểm thử | So ảnh đầu ra với bộ ảnh chuẩn trong CI, chạy được trên máy tính không cần điện thoại |
+
+**Build:** dùng cargo-ndk với NDK r28 trở lên, vì bản này [tự căn chỉnh thư viện theo trang nhớ 16 KB](https://developer.android.com/guide/practices/page-sizes?hl=en). Google Play yêu cầu hỗ trợ 16 KB với app nhắm tới Android 15 trở lên. Từ ngày 1/2/2027, bản cập nhật không đạt sẽ không phát hành được.
+
+**Điểm cần thử sớm:** ảnh Ultra HDR có thể mất lớp dữ liệu HDR khi giải nén rồi nén lại. Bản đầu chấp nhận lưu ảnh đã chỉnh ở dạng SDR, còn ảnh gốc vẫn giữ HDR.
+
+## Chỉ tiêu hiệu năng
+
+Đây là mục tiêu đề xuất, chưa phải số đo. Cuối giai đoạn 2 sẽ có số thật trên máy thật và chỉnh lại bảng này.
+
+| Chỉ số | Mục tiêu trên máy tầm trung | Cách đo |
+| --- | --- | --- |
+| Preview | Giữ 30 fps khi bật gợi ý | Perfetto, Macrobenchmark |
+| Nhịp phân tích | 10 đến 15 fps | Log trong app |
+| Trễ từ khung hình tới gợi ý | 95% dưới 120 ms | So timestamp của frame với lúc vẽ |
+| So khớp 1.000 dáng | Dưới 2 ms | Microbenchmark |
+| Xuất ảnh 12 MP qua Rust | Dưới 800 ms | Benchmark trên máy thật |
+| Nhiệt sau 10 phút dùng liên tục | Không vượt mức MODERATE | PowerManager thermal status |
+| Dung lượng tải về | Dưới 60 MB | Play Console |
+
+**Khi máy nóng hoặc chậm:** giảm nhịp phân tích xuống 8 fps, rồi 5 fps, cuối cùng chỉ giữ gợi ý nghiêng máy vì gợi ý này dùng cảm biến. Preview và nút chụp không bao giờ bị ảnh hưởng.
+
+## Rủi ro
+
+Rủi ro lớn nhất là gợi ý đúng kỹ thuật nhưng ảnh không đẹp hơn. Vì vậy bản thử với người dùng thật bắt đầu từ giai đoạn 3, không đợi tới beta.
+
+| Rủi ro | Dấu hiệu | Cách xử lý |
+| --- | --- | --- |
+| Gợi ý không làm ảnh đẹp hơn | Người chấm chọn ảnh có gợi ý dưới 60% | Sửa thư viện dáng và luật trước khi thêm tính năng |
+| Gợi ý nhấp nháy, gây rối | Chữ đổi nhiều hơn 1 lần mỗi giây | Làm mượt bằng One Euro filter, lỗi kéo dài 0,5 giây mới hiện |
+| Nhận diện sai khi mặc đồ rộng, ngồi, quay lưng | Khung xương nhảy lung tung | Ẩn gợi ý dáng khi độ tin cậy thấp, giữ gợi ý bố cục |
+| GPU lỗi trên một số dòng máy | Crash hoặc kết quả rỗng | Tự chuyển sang CPU, ghi nhớ theo từng máy |
+| Dáng mẫu vướng bản quyền | Không truy được nguồn | Script từ chối đóng gói dáng thiếu nguồn hoặc giấy phép |
+| Người được chụp không thấy màn hình | Người chụp phải đọc gợi ý thành lời | Viết câu ngắn như lời nói, sau này thêm giọng đọc |
+
+## Việc cần quyết và bước đầu tiên
+
+### Cần quyết trước giai đoạn 1
+
+- [ ] Hai máy dùng để đo: một máy tầm trung, một máy yếu
+- [ ] Số giờ mỗi tuần dành cho dự án, để quy đổi 10 tuần sang lịch thật
+- [ ] Nơi để ảnh gốc, vì repo này đang public nên không chứa ảnh người
+
+### Cần quyết trước giai đoạn 4
+
+- [ ] Ai làm mẫu và ai quay
+- [ ] Ba người chấm điểm dáng, nên có ít nhất một người biết chụp ảnh
+
+### Commit đầu tiên khi có repo
+
+1. Khung Gradle nhiều module và thư viện Rust rỗng build được cho arm64-v8a và x86_64.
+2. GitHub Actions: build, unit test Kotlin, `cargo test`, kiểm tra căn chỉnh 16 KB.
+3. Màn hình camera tối thiểu: preview, chụp, lưu vào thư viện ảnh.
+4. File `README.md` và bản plan này trong `docs/`.

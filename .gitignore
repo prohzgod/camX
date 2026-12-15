@@ -1,0 +1,23 @@
+# Build
+.gradle/
+.kotlin/
+build/
+rust/target/
+local.properties
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+
+# Khóa ký app
+*.jks
+*.keystore
+keystore.properties
+
+# Ảnh gốc để tạo dáng mẫu: repo này public, không đưa ảnh người lên đây.
+pose-data/images/
+
+__pycache__/
+.DS_Store
