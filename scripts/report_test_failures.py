@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""In các test hỏng thành chú thích lỗi của GitHub, để đọc ngay trên trang commit.
+"""In các test hỏng, kèm log camera của máy ảo, thành chú thích lỗi của GitHub, để đọc ngay trên trang commit.
 
 Cách dùng: report_test_failures.py <thư mục gốc>
 """
 
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 MAX_LENGTH = 3000
+LOG_PATTERN = re.compile(r" [WEF] (CamX|CameraX|Camera\w*|CXCP|AndroidRuntime)\b.*")
 
 
 def escape(text: str) -> str:
@@ -25,6 +27,11 @@ def main(root: Path) -> None:
                 name = f"{case.get('classname')}.{case.get('name')}"
                 detail = (failure.text or failure.get("message") or "")[:MAX_LENGTH]
                 print(f"::error title={escape(name)}::{escape(detail)}")
+
+    logcat = root / "logcat.txt"
+    if logcat.exists():
+        lines = [line for line in logcat.read_text(errors="replace").splitlines() if LOG_PATTERN.search(line)]
+        print(f"::error title=Log camera::{escape(chr(10).join(lines)[-MAX_LENGTH:])}")
 
 
 if __name__ == "__main__":

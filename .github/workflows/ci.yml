@@ -71,7 +71,7 @@ jobs:
           arch: x86_64
           target: google_apis
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
-          script: ./gradlew --continue :imaging:connectedDebugAndroidTest :app:connectedDebugAndroidTest
+          script: ./gradlew --continue :imaging:connectedDebugAndroidTest :app:connectedDebugAndroidTest || { adb logcat -d > logcat.txt; exit 1; }
       - name: Report failed tests
         if: failure()
         run: python3 scripts/report_test_failures.py .
@@ -80,4 +80,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: reports
-          path: "**/build/reports/"
+          path: |
+            **/build/reports/
+            logcat.txt
