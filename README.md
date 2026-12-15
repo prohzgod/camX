@@ -34,14 +34,12 @@ Bản sau cài đè được lên bản trước.
 
 ## Phát hành bản cài thử
 
-Tăng `versionCode` và `versionName` trong `app/build.gradle.kts`, commit lên `main`, rồi gắn tag trùng tên:
+1. Tăng `versionCode` và `versionName` trong `app/build.gradle.kts`, viết ghi chú ở `docs/releases/v<phiên bản>.md`.
+2. Đẩy lên `main` và chờ CI xanh. CI đã thử chụp ảnh bằng bản release trên máy ảo.
+3. Tạo release trên GitHub với tag `v<phiên bản>`, hoặc chạy `git tag v0.1.0 && git push origin v0.1.0`.
 
-```sh
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-GitHub Actions build APK, chạy thử trên máy ảo rồi đăng lên Releases. APK ký bằng `signing/trial.keystore`,
-một khóa công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng khóa riêng, không commit vào repo.
+GitHub Actions sẽ build APK và đính kèm vào release sau vài phút. APK ký bằng `signing/trial.keystore`, một khóa
+công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng khóa riêng, không commit vào repo.
 
 ## Cấu trúc
 
