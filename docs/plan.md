@@ -134,7 +134,7 @@ Rust nhận ảnh đã chụp và công thức chỉnh, rồi trả về ảnh m
 
 ## Chỉ tiêu hiệu năng
 
-Đây là mục tiêu đề xuất. Số đo đầu tiên trên máy thật ngày 16/12/2026, lấy từ bản debug: 14 fps trên GPU, độ trễ trung vị 121 ms, 95% dưới 140 ms, mức nhiệt 0. Cần đo lại bằng bản release trước khi kết luận.
+Đây là mục tiêu đề xuất. Số đo trên máy thật với bản release 0.4.0, ngày 16/12/2026: 15 fps trên GPU, độ trễ trung vị 114–117 ms, 95% dưới 131–134 ms, mức nhiệt 0. Còn vượt mục tiêu 120 ms khoảng 11–14 ms; camera chiếm 70 ms, model 31–34 ms, vẽ 9–11 ms.
 
 | Chỉ số | Mục tiêu trên máy tầm trung | Cách đo |
 | --- | --- | --- |
