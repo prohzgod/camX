@@ -15,8 +15,20 @@
     <string name="analysis_starting">Đang mở bộ nhận diện dáng…</string>
     <string name="analysis_failed">Máy này không chạy được nhận diện dáng.</string>
     <string name="analysis_overheated">Máy quá nóng, tạm dừng nhận diện dáng.</string>
-    <string name="analysis_rate">%1$s · %2$.0f fps · model %3$.0f ms</string>
+    <string name="analysis_rate">%1$s · %2$.0f fps</string>
     <string name="analysis_latency">Trễ %1$.0f ms · 95%% dưới %2$.0f ms</string>
     <string name="analysis_no_person">Chưa thấy người</string>
     <string name="analysis_thermal">Mức nhiệt %1$d trên 6</string>
+    <string name="analysis_stages">Camera %1$.0f · model %2$.0f · vẽ %3$.0f ms</string>
+    <string name="guide_good">Bố cục ổn</string>
+    <string name="guide_head_at_edge">Đầu sát mép trên. Hướng máy lên một chút.</string>
+    <string name="guide_hands_cut">Khung đang cắt vào tay. Lùi lại một chút.</string>
+    <string name="guide_knees_cut">Khung cắt ngang đầu gối. Lùi lại hoặc tiến gần hơn.</string>
+    <string name="guide_feet_cut">Bàn chân bị cắt. Lùi lại hoặc hướng máy xuống.</string>
+    <string name="guide_leaning_left">Máy đang nghiêng trái. Chỉnh lại cho thẳng.</string>
+    <string name="guide_leaning_right">Máy đang nghiêng phải. Chỉnh lại cho thẳng.</string>
+    <string name="guide_backlit">Mặt bị tối vì ngược sáng. Quay người về phía có sáng.</string>
+    <string name="guide_too_much_headroom">Thừa khoảng trống trên đầu. Hướng máy xuống một chút.</string>
+    <string name="guide_turn_left">Xoay máy sang trái để thoáng hơn.</string>
+    <string name="guide_turn_right">Xoay máy sang phải để thoáng hơn.</string>
 </resources>

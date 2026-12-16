@@ -73,12 +73,12 @@ Mọi khung hình được xử lý trên máy và không gửi đi đâu. App k
 | `:app` | Màn hình camera, chỉnh ảnh, cài đặt | Kotlin, Compose |
 | `:camera` | Cấu hình CameraX, chụp, lưu ảnh | Kotlin |
 | `:analysis` | Chạy MediaPipe, điều tiết nhịp theo nhiệt, đo độ trễ | Kotlin |
-| `:guidance` | Luật bố cục, so khớp dáng, chọn gợi ý | Kotlin thuần |
+| `:guidance` | Luật bố cục, so khớp dáng, chọn gợi ý | Kotlin |
 | `:poses` | File dáng mẫu và bộ đọc | Kotlin |
 | `:imaging` | Cầu nối JNI tới lõi hậu kỳ | Kotlin, Rust |
 | `tools/pose-pipeline` | Tạo và kiểm tra dáng mẫu | Python |
 
-`:guidance` không phụ thuộc Android, nên có thể test trên máy tính bằng dữ liệu khung xương đã ghi lại. Nhờ vậy, sửa một luật gợi ý không cần cầm điện thoại ra chụp lại từ đầu.
+`:guidance` không gọi API Android, nên có thể test trên máy tính bằng dữ liệu khung xương đã ghi lại. Nhờ vậy, sửa một luật gợi ý không cần cầm điện thoại ra chụp lại từ đầu.
 
 ## Thư viện dáng mẫu
 
@@ -134,7 +134,7 @@ Rust nhận ảnh đã chụp và công thức chỉnh, rồi trả về ảnh m
 
 ## Chỉ tiêu hiệu năng
 
-Đây là mục tiêu đề xuất, chưa phải số đo. Cuối giai đoạn 2 sẽ có số thật trên máy thật và chỉnh lại bảng này.
+Đây là mục tiêu đề xuất. Số đo đầu tiên trên máy thật ngày 16/12/2026, lấy từ bản debug: 14 fps trên GPU, độ trễ trung vị 121 ms, 95% dưới 140 ms, mức nhiệt 0. Cần đo lại bằng bản release trước khi kết luận.
 
 | Chỉ số | Mục tiêu trên máy tầm trung | Cách đo |
 | --- | --- | --- |

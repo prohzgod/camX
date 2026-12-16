@@ -1,5 +1,6 @@
 package com.alfred.camx
 
+import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -75,7 +77,7 @@ private fun DrawScope.drawSkeleton(frame: PoseFrame, mirrored: Boolean) {
     }
 }
 
-/** Số đo để thử nghiệm: nơi chạy model, nhịp, độ trễ và nhiệt. */
+/** Số đo để thử nghiệm: nơi chạy model, nhịp, độ trễ từng khâu và nhiệt. */
 @Composable
 fun AnalysisPanel(status: StateFlow<AnalysisStatus>, modifier: Modifier = Modifier) {
     val current by status.collectAsStateWithLifecycle()
@@ -101,21 +103,28 @@ private fun statusLines(status: AnalysisStatus): List<String> = when (status) {
         val latency = performance.latencyMillis
         val latencyP95 = performance.latencyP95Millis
         listOf(
-            stringResource(
-                R.string.analysis_rate,
-                if (status.onGpu) "GPU" else "CPU",
-                performance.fps,
-                performance.modelMillis ?: 0f,
-            ),
+            stringResource(R.string.analysis_rate, if (status.onGpu) "GPU" else "CPU", performance.fps) +
+                // Bản debug vẽ chậm hơn nhiều, nên số đo phải ghi rõ lấy từ bản nào.
+                if (isDebugBuild()) " · debug" else "",
             if (latency != null && latencyP95 != null) {
                 stringResource(R.string.analysis_latency, latency, latencyP95)
             } else {
                 stringResource(R.string.analysis_no_person)
             },
+            stringResource(
+                R.string.analysis_stages,
+                performance.cameraMillis ?: 0f,
+                performance.modelMillis ?: 0f,
+                performance.drawMillis ?: 0f,
+            ),
             stringResource(R.string.analysis_thermal, status.thermalStatus),
         )
     }
 }
+
+@Composable
+private fun isDebugBuild(): Boolean =
+    LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
 @Composable
 fun SkeletonToggle(checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {

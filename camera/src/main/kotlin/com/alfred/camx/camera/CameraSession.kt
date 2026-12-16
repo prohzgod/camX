@@ -39,8 +39,8 @@ import kotlinx.coroutines.withContext
  */
 class CameraSession(
     context: Context,
-    private val analyzerExecutor: Executor,
-    private val analyzer: ImageAnalysis.Analyzer,
+    analyzerExecutor: Executor,
+    analyzer: ImageAnalysis.Analyzer,
 ) {
     private val context = context.applicationContext
 
@@ -75,6 +75,7 @@ class CameraSession(
                 .build(),
         )
         .build()
+        .apply { setAnalyzer(analyzerExecutor, analyzer) }
 
     suspend fun availableLenses(): List<Lens> {
         val provider = ProcessCameraProvider.awaitInstance(context)
@@ -98,14 +99,9 @@ class CameraSession(
         }
     }
 
-    /** Khi tắt, camera ngừng gửi khung hình phân tích nên không tốn thêm pin. */
-    fun setAnalysisEnabled(enabled: Boolean) {
-        if (enabled) imageAnalysis.setAnalyzer(analyzerExecutor, analyzer) else imageAnalysis.clearAnalyzer()
-    }
-
-    /** Cập nhật góc cầm máy, lấy từ `OrientationEventListener`. */
-    fun setDeviceOrientation(degrees: Int) {
-        val rotation = surfaceRotation(degrees) ?: return
+    /** Cập nhật hướng cầm máy, xem [quarterTurn]. */
+    fun setQuarterTurn(degrees: Int) {
+        val rotation = surfaceRotation(degrees)
         imageCapture.targetRotation = rotation
         // Model nhận diện tốt nhất khi người trong ảnh đứng thẳng, kể cả lúc cầm máy ngang.
         imageAnalysis.targetRotation = rotation

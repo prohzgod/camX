@@ -22,12 +22,12 @@ class DeviceRotationTest {
             359 to Surface.ROTATION_0,
         )
         for ((degrees, rotation) in expected) {
-            assertEquals("$degrees°", rotation, surfaceRotation(degrees))
+            assertEquals("$degrees°", rotation, surfaceRotation(quarterTurn(degrees)!!))
         }
     }
 
     @Test
     fun unknownOrientationKeepsTheCurrentRotation() {
-        assertNull(surfaceRotation(OrientationEventListener.ORIENTATION_UNKNOWN))
+        assertNull(quarterTurn(OrientationEventListener.ORIENTATION_UNKNOWN))
     }
 }

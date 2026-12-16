@@ -72,7 +72,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     }
 
     /**
-     * Xóa khung xương và số đo cũ. Gọi khi đổi camera, hoặc khi bật tắt phân tích.
+     * Xóa khung xương và số đo cũ. Gọi mỗi khi mở camera.
      *
      * @param previewRotationDegrees góc xoay từ ảnh của cảm biến sang preview.
      */
@@ -86,7 +86,10 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     }
 
     /** Giao diện gọi khi vẽ [frame] lần đầu, để đo độ trễ mà người dùng thật sự thấy. */
-    fun onDrawn(frame: PoseFrame) = tracker.recordDrawn(System.nanoTime() - frame.capturedAtNanos)
+    fun onDrawn(frame: PoseFrame) {
+        val now = System.nanoTime()
+        tracker.recordDrawn(now - frame.detectedAtNanos, now - frame.capturedAtNanos)
+    }
 
     override fun analyze(image: ImageProxy) {
         image.use(::analyzeFrame)
@@ -110,6 +113,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
 
         val rotation = frame.imageInfo.rotationDegrees
         val bitmap = upright.rotate(frame.copyToBuffer(), rotation)
+        val brightness = BrightnessMap.from(bitmap)
         lastTimestampMillis = maxOf(SystemClock.uptimeMillis(), lastTimestampMillis + 1)
         val now = System.nanoTime()
         pending.set(
@@ -118,6 +122,8 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 capturedAtNanos = captureTimeNanos(sensorNanos, now, SystemClock.elapsedRealtimeNanos()),
                 sentAtNanos = now,
                 photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360),
+                aspectRatio = bitmap.width.toFloat() / bitmap.height,
+                brightness = brightness,
             ),
         )
         try {
@@ -139,14 +145,17 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         // Kết quả của camera cũ hoặc của khung đã bị coi là kẹt.
         if (frame == null || frame.timestampMillis != timestampMillis || !pending.compareAndSet(frame, null)) return
 
-        tracker.recordResult(now, now - frame.sentAtNanos)
+        tracker.recordResult(now, frame.sentAtNanos - frame.capturedAtNanos, now - frame.sentAtNanos)
         _pose.value = if (landmarks.isEmpty()) {
             null
         } else {
             PoseFrame(
                 landmarks = landmarks,
                 photoToPreviewDegrees = frame.photoToPreviewDegrees,
+                aspectRatio = frame.aspectRatio,
+                brightness = frame.brightness,
                 capturedAtNanos = frame.capturedAtNanos,
+                detectedAtNanos = now,
             )
         }
         if (now - lastPublishedNanos >= PUBLISH_EVERY_NANOS) {
@@ -233,6 +242,8 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val capturedAtNanos: Long,
         val sentAtNanos: Long,
         val photoToPreviewDegrees: Int,
+        val aspectRatio: Float,
+        val brightness: BrightnessMap,
     )
 
     private companion object {

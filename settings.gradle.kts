@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "camX"
 
-include(":app", ":analysis", ":camera", ":imaging")
+include(":app", ":analysis", ":camera", ":guidance", ":imaging")

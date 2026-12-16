@@ -20,14 +20,16 @@ class PerformanceTrackerTest {
     fun reportsRateAndPercentiles() {
         val tracker = PerformanceTracker()
         for (index in 1..100) {
-            tracker.recordResult(nowNanos = index * 100 * millis, modelNanos = 20 * millis)
-            tracker.recordDrawn(index * millis)
+            tracker.recordResult(nowNanos = index * 100 * millis, cameraNanos = 60 * millis, modelNanos = 20 * millis)
+            tracker.recordDrawn(drawNanos = 10 * millis, latencyNanos = index * millis)
         }
 
         val performance = tracker.snapshot(nowNanos = 10_000 * millis)
 
         assertEquals(10f, performance.fps, 0.01f)
+        assertEquals(60f, performance.cameraMillis!!, 0f)
         assertEquals(20f, performance.modelMillis!!, 0f)
+        assertEquals(10f, performance.drawMillis!!, 0f)
         assertEquals(50f, performance.latencyMillis!!, 0f)
         assertEquals(95f, performance.latencyP95Millis!!, 0f)
     }
@@ -35,10 +37,10 @@ class PerformanceTrackerTest {
     @Test
     fun onlyRecentSamplesCount() {
         val tracker = PerformanceTracker()
-        repeat(150) { tracker.recordDrawn(500 * millis) }
-        repeat(150) { tracker.recordDrawn(40 * millis) }
-        tracker.recordResult(0, millis)
-        tracker.recordResult(millis, millis)
+        repeat(150) { tracker.recordDrawn(millis, 500 * millis) }
+        repeat(150) { tracker.recordDrawn(millis, 40 * millis) }
+        tracker.recordResult(0, millis, millis)
+        tracker.recordResult(millis, millis, millis)
 
         val performance = tracker.snapshot(nowNanos = 10_000 * millis)
 

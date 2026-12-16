@@ -9,13 +9,24 @@ class PoseFrame internal constructor(
     val landmarks: List<PoseLandmark>,
     /** Góc xoay thêm để khớp với preview, khác 0 khi cầm máy ngang. */
     val photoToPreviewDegrees: Int,
+    /** Chiều rộng chia chiều cao của ảnh mà [landmarks] thuộc về. */
+    val aspectRatio: Float,
+    val brightness: BrightnessMap,
     /** Lúc cảm biến chụp khung hình, theo [System.nanoTime]. */
     val capturedAtNanos: Long,
+    /** Lúc model trả kết quả, theo [System.nanoTime]. */
+    internal val detectedAtNanos: Long,
 )
 
 /** Vị trí các khớp trong [PoseFrame.landmarks]. */
 object PoseJoint {
     const val NOSE = 0
+    const val LEFT_EYE = 2
+    const val RIGHT_EYE = 5
+    const val LEFT_EAR = 7
+    const val RIGHT_EAR = 8
+    const val MOUTH_LEFT = 9
+    const val MOUTH_RIGHT = 10
     const val LEFT_SHOULDER = 11
     const val RIGHT_SHOULDER = 12
     const val LEFT_ELBOW = 13

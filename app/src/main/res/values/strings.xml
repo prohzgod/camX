@@ -16,8 +16,20 @@
     <string name="analysis_starting">Opening pose detection…</string>
     <string name="analysis_failed">Pose detection doesn\'t work on this device.</string>
     <string name="analysis_overheated">Phone is too hot. Pose detection paused.</string>
-    <string name="analysis_rate">%1$s · %2$.0f fps · model %3$.0f ms</string>
+    <string name="analysis_rate">%1$s · %2$.0f fps</string>
     <string name="analysis_latency">Delay %1$.0f ms · 95%% under %2$.0f ms</string>
     <string name="analysis_no_person">No person in view</string>
     <string name="analysis_thermal">Heat level %1$d of 6</string>
+    <string name="analysis_stages">Camera %1$.0f · model %2$.0f · draw %3$.0f ms</string>
+    <string name="guide_good">Framing looks good</string>
+    <string name="guide_head_at_edge">The head is too close to the top. Aim a little higher.</string>
+    <string name="guide_hands_cut">The frame cuts through an arm. Step back a little.</string>
+    <string name="guide_knees_cut">The frame cuts through the knees. Step back or move closer.</string>
+    <string name="guide_feet_cut">The feet are cut off. Step back or aim lower.</string>
+    <string name="guide_leaning_left">The phone is leaning left. Straighten it.</string>
+    <string name="guide_leaning_right">The phone is leaning right. Straighten it.</string>
+    <string name="guide_backlit">The face is dark against the light. Turn toward the light.</string>
+    <string name="guide_too_much_headroom">Too much space above the head. Aim a little lower.</string>
+    <string name="guide_turn_left">Turn the phone left to leave more space.</string>
+    <string name="guide_turn_right">Turn the phone right to leave more space.</string>
 </resources>

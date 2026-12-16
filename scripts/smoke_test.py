@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cài APK bản release lên máy ảo, chụp ảnh và chờ nhận diện dáng chạy, rồi lưu ảnh màn hình.
+"""Cài APK bản release lên máy ảo, chụp ảnh, chờ nhận diện dáng và gợi ý bố cục chạy, rồi lưu ảnh màn hình.
 
 Test tự động chạy trên bản debug, nên bước này bắt các lỗi chỉ có ở bản đã rút gọn bằng R8.
 Cách dùng: smoke_test.py app.apk screenshot.png
@@ -43,11 +43,15 @@ def find_enabled(label: str) -> tuple[int, int] | None:
 
 
 def find_analysis_rate() -> str | None:
-    """Dòng nhịp phân tích, ví dụ "CPU · 9 fps · model 80 ms", khi đã có khung hình được xử lý."""
+    """Dòng nhịp phân tích, ví dụ "CPU · 9 fps", khi đã có khung hình được xử lý."""
     for node in screen_nodes():
         if match := re.match(r"(GPU|CPU) · (\d+) fps.*", node.get("text", "")):
             return match[0] if int(match[2]) > 0 else None
     return None
+
+
+def find_text(text: str) -> bool:
+    return any(node.get("text") == text for node in screen_nodes())
 
 
 def wait_for(description: str, find: Callable[[], T | None]) -> T:
@@ -72,6 +76,10 @@ def main(apk: str, screenshot: Path) -> int:
         adb("shell", "input", "tap", str(x), str(y))
         wait_for_button("Open last photo")
         print(f"::notice::Nhận diện dáng trên máy ảo: {wait_for('nhịp phân tích', find_analysis_rate)}")
+
+        # Trọng lực khi máy xoay 8 độ ngược chiều kim đồng hồ, tức là nghiêng trái.
+        adb("emu", "sensor", "set", "acceleration", "1.365:9.715:0")
+        wait_for("gợi ý máy nghiêng trái", lambda: find_text("The phone is leaning left. Straighten it."))
     except TimeoutError as error:
         print(f"::error::{error}")
         Path("logcat.txt").write_bytes(adb("logcat", "-d"))

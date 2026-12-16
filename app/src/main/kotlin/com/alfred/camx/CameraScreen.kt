@@ -3,6 +3,10 @@ package com.alfred.camx
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
 import android.util.Log
 import android.util.Size
@@ -75,8 +79,24 @@ fun CameraScreen(viewModel: CameraViewModel = viewModel()) {
         val listener = object : OrientationEventListener(context) {
             override fun onOrientationChanged(orientation: Int) = viewModel.onDeviceOrientation(orientation)
         }
+        val sensors = context.getSystemService(SensorManager::class.java)
+        val gravity = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) =
+                viewModel.onGravity(event.values[0], event.values[1], event.values[2])
+
+            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+        }
+        // Máy rẻ có thể thiếu cảm biến trọng lực; gia tốc kế cho cùng kết quả khi giữ máy yên.
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
         listener.enable()
-        onStopOrDispose { listener.disable() }
+        if (sensor != null) sensors.registerListener(gravity, sensor, SensorManager.SENSOR_DELAY_UI)
+        viewModel.startGuidance()
+        onStopOrDispose {
+            listener.disable()
+            sensors.unregisterListener(gravity)
+            viewModel.stopGuidance()
+        }
     }
 
     Column(
@@ -103,6 +123,11 @@ fun CameraScreen(viewModel: CameraViewModel = viewModel()) {
                         )
                         AnalysisPanel(viewModel.analysisStatus, Modifier.align(Alignment.TopStart))
                     }
+                    GuidanceBanner(
+                        guidance = viewModel.guidance,
+                        quarterTurn = state.quarterTurn,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     SkeletonToggle(
                         checked = state.skeletonOn,
                         onToggle = viewModel::toggleSkeleton,
