@@ -1,6 +1,6 @@
 # Kế hoạch CamX
 
-Cập nhật 15/12/2026
+Cập nhật 16/12/2026
 
 ## Mục tiêu và quyết định đã chốt
 
@@ -42,7 +42,7 @@ Việc quay người mẫu chạy song song từ tuần 3, để tuần 5 đã c
 | --- | --- | --- | --- |
 | 1. Khung app | 1 | Repo nhiều module, CI, preview, chụp, lưu ảnh, thư viện Rust build được | Chụp và lưu được ảnh trên 2 máy thật |
 | 2. Nhận diện dáng | 2–3 | MediaPipe trên GPU, vẽ khung xương, đo độ trễ và nhiệt | 95% khung xương vẽ ra trễ dưới 120 ms |
-| 3. Gợi ý bố cục | 4 | 5 luật, thứ tự ưu tiên, câu gợi ý, cảm biến nghiêng máy | 5 người thử hiểu gợi ý mà không cần giải thích |
+| 3. Gợi ý bố cục | 4 | 5 luật, thứ tự ưu tiên, câu gợi ý, cảm biến nghiêng máy. Màn chụp: lấy nét, chỉnh sáng, zoom, hẹn giờ, tự chụp, màu chủ đề | 5 người thử hiểu gợi ý mà không cần giải thích |
 | 4. Dáng mẫu | 5–7 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, công cụ chấm điểm và sửa nhãn | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
 | 5. Hậu kỳ Rust | 8–9 | Pipeline chỉnh ảnh, 8 đến 10 bộ lọc, màn hình chỉnh ảnh | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
 | 6. Beta | 10 | Phát hành thử trên Play, thu lỗi, sửa theo phản hồi | 20 người dùng thử, 99% phiên không crash |
