@@ -43,7 +43,7 @@ Việc quay người mẫu chạy song song từ tuần 5, để tuần 7 đã c
 | 1. Khung app | 1 | Repo nhiều module, CI, preview, chụp, lưu ảnh, thư viện Rust build được | Chụp và lưu được ảnh trên 2 máy thật |
 | 2. Nhận diện dáng | 2–3 | MediaPipe trên GPU, vẽ khung xương, đo độ trễ và nhiệt | 95% khung xương vẽ ra trễ dưới 120 ms |
 | 3. Gợi ý bố cục | 4 | 5 luật, thứ tự ưu tiên, câu gợi ý, cảm biến nghiêng máy. Màn chụp: lấy nét, chỉnh sáng, zoom, hẹn giờ, tự chụp, màu chủ đề | 5 người thử hiểu gợi ý mà không cần giải thích |
-| 4. Chỉnh sửa ảnh | 5–6 | Cắt, xoay, ghép, ánh sáng, chi tiết, bộ lọc màu có sẵn và tự tạo, xử lý bằng Rust | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
+| 4. Chỉnh sửa ảnh | 5–6 | Cắt, xoay, ghép, ánh sáng, chi tiết, bộ lọc màu có sẵn và tự tạo, dấu CamX, xử lý bằng Rust. Tiếng Việt và tiếng Anh | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
 | 5. Dáng mẫu | 7–9 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, công cụ chấm điểm và sửa nhãn | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
 | 6. Beta | 10 | Phát hành thử trên Play, thu lỗi, sửa theo phản hồi | 20 người dùng thử, 99% phiên không crash |
 
@@ -173,6 +173,12 @@ Rủi ro lớn nhất là gợi ý đúng kỹ thuật nhưng ảnh không đẹ
 
 - [ ] Ai làm mẫu và ai quay
 - [ ] Ba người chấm điểm dáng, nên có ít nhất một người biết chụp ảnh
+
+### Phải xong trước beta
+
+- [ ] Bỏ tên hãng máy ảnh và tên phim khỏi bộ lọc (`like` và tên nhóm trong `BuiltInLook.kt`), vì đó là nhãn hiệu của hãng khác
+- [ ] Đo thời gian xuất ảnh 12 MP trên hai máy thật
+- [ ] Ký bằng khóa riêng, không dùng khóa công khai của bản cài thử
 
 ### Commit đầu tiên khi có repo
 

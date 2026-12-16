@@ -118,8 +118,9 @@ def wait_for_button(label: str) -> tuple[int, int]:
 
 def check_tall_screen(directory: Path) -> None:
     """Trên màn hình cỡ điện thoại thật: nút zoom không che khung hình, và màn hình chỉnh ảnh mở được."""
-    adb("shell", "wm", "size", "1080x2340")
-    adb("shell", "wm", "density", "440")
+    # 393 × 851 dp. Android không cho phóng quá 3 lần cỡ gốc 320 × 640 của máy ảo.
+    adb("shell", "wm", "size", "786x1702")
+    adb("shell", "wm", "density", "320")
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     tap(wait_for_button("Chụp ảnh"))
@@ -127,11 +128,7 @@ def check_tall_screen(directory: Path) -> None:
     frame = wait_for("khung hình", lambda: find_bounds("Khung hình. Chạm để lấy nét, giữ để khóa."))
     zoom = wait_for("nút zoom", lambda: find_bounds("Zoom 2"))
     shutter = wait_for("nút chụp", lambda: find_bounds("Chụp ảnh"))
-    windows = adb("shell", "dumpsys", "window", "windows").decode()
-    insets = adb("shell", "dumpsys", "window", "displays").decode()
-    print("::notice::DBG " + " | ".join(l.strip() for l in insets.splitlines() if "InsetsSource id" in l or "mBounds" in l or "cur=" in l)[:3500])
-    print("::notice::DBG2 " + " | ".join(l.strip() for l in windows.splitlines() if "Window #" in l or "mFrame" in l or "frame=" in l)[:3500])
-    report_layout("camera")
+    report_layout("Màn chụp")
     assert frame[3] <= zoom[1] < zoom[3] <= shutter[1], f"Nút zoom sai chỗ: {frame} {zoom} {shutter}"
     (directory / "camera.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
