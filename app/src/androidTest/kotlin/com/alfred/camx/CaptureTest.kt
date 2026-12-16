@@ -2,6 +2,8 @@ package com.alfred.camx
 
 import android.Manifest
 import android.provider.MediaStore
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -64,6 +66,29 @@ class CaptureTest {
 
         compose.onNode(ring).performClick()
         compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodes(ring).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun everyThemeDrawsItsOwnShutterAndIsRemembered() {
+        val activity = compose.activity
+        val viewModel = ViewModelProvider(activity)[CameraViewModel::class.java]
+        val shutter = hasContentDescription(activity.getString(R.string.take_photo))
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            compose.onAllNodes(shutter and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val drawings = AppTheme.entries.map { theme ->
+            compose.runOnUiThread { viewModel.updateSettings { it.copy(theme = theme) } }
+            compose.waitForIdle()
+            assertEquals(theme, CameraSettingsStore(activity).load().theme)
+            val pixels = compose.onNode(shutter).captureToImage().toPixelMap()
+            listOf(0.5f to 0.5f, 0.5f to 0.04f, 0.5f to 0.25f).map { (x, y) ->
+                pixels[(x * pixels.width).toInt(), (y * pixels.height).toInt()]
+            }
+        }
+
+        assertEquals("Two shutters look the same", drawings.size, drawings.toSet().size)
+        compose.runOnUiThread { viewModel.updateSettings { CameraSettings() } }
     }
 
     /** Id và dung lượng ảnh do app tạo trong Pictures/CamX. */

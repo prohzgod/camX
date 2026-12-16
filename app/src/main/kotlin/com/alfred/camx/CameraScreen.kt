@@ -58,13 +58,13 @@ fun CameraScreen(viewModel: CameraViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(LocalAppTheme.current.body)
             .safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TopBar(state, viewModel, onOpenSettings = { settingsOpen = true })
         Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-            Viewfinder(viewModel, state, Modifier.aspectRatio(3f / 4f).clipToBounds())
+            Viewfinder(viewModel, state, Modifier.aspectRatio(3f / 4f).clipToBounds().background(Color.Black))
             state.error?.let { error ->
                 ErrorMessage(
                     text = stringResource(error),
@@ -183,7 +183,7 @@ private fun ErrorMessage(text: String, onRetry: (() -> Unit)?) {
     Column(
         modifier = Modifier
             .padding(24.dp)
-            .background(Palette.Scrim, RoundedCornerShape(12.dp))
+            .background(FrameColors.Scrim, RoundedCornerShape(12.dp))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -194,7 +194,9 @@ private fun ErrorMessage(text: String, onRetry: (() -> Unit)?) {
             textAlign = TextAlign.Center,
         )
         if (onRetry != null) {
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.retry), color = LocalAppTheme.current.frameAccent)
+            }
         }
     }
 }

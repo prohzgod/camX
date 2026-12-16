@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -58,6 +59,7 @@ fun CaptureBar(
     onSwitchLens: () -> Unit,
     onOpenPhoto: (Uri) -> Unit,
 ) {
+    val theme = LocalAppTheme.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -73,14 +75,14 @@ fun CaptureBar(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(Palette.Chip)
+                        .background(theme.chip)
                         .clickable(enabled = !state.capturing, role = Role.Button, onClick = onSwitchLens),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_switch_camera),
                         contentDescription = stringResource(R.string.switch_camera),
-                        tint = Color.White,
+                        tint = theme.onBody,
                         modifier = Modifier.size(26.dp).upright(state.quarterTurn),
                     )
                 }
@@ -92,25 +94,25 @@ fun CaptureBar(
 @Composable
 private fun ShutterButton(state: CameraUiState, autoProgress: StateFlow<Float>, onClick: () -> Unit) {
     val enabled = state.ready && !state.capturing
-    val label = stringResource(if (state.countdown > 0) R.string.cancel_timer else R.string.take_photo)
+    val theme = LocalAppTheme.current
+    val counting = state.countdown > 0
+    val label = stringResource(if (counting) R.string.cancel_timer else R.string.take_photo)
     Box(contentAlignment = Alignment.Center) {
-        if (state.autoShutter) AutoShutterRing(autoProgress, Modifier.size(100.dp))
+        if (state.autoShutter) AutoShutterRing(autoProgress, Modifier.size(104.dp))
         Box(
             modifier = Modifier
-                .size(84.dp)
+                .size(88.dp)
                 .alpha(if (enabled) 1f else 0.4f)
-                .border(4.dp, Color.White, CircleShape)
-                .padding(11.dp)
                 .clip(CircleShape)
-                .background(Color.White)
+                .drawBehind { drawShutter(theme, plain = counting) }
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            if (state.countdown > 0) {
+            if (counting) {
                 Text(
                     text = state.countdown.toString(),
-                    color = Color(0xFF111111),
+                    color = theme.onShutter,
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.upright(state.quarterTurn),
@@ -124,10 +126,11 @@ private fun ShutterButton(state: CameraUiState, autoProgress: StateFlow<Float>, 
 @Composable
 private fun AutoShutterRing(autoProgress: StateFlow<Float>, modifier: Modifier) {
     val progress by autoProgress.collectAsStateWithLifecycle()
+    val theme = LocalAppTheme.current
     Canvas(modifier.padding(3.dp)) {
-        drawCircle(Color(0xFF3A3A3A), style = Stroke(4.dp.toPx()), radius = size.minDimension / 2)
+        drawCircle(theme.chip, style = Stroke(4.dp.toPx()), radius = size.minDimension / 2)
         drawArc(
-            color = Palette.Good,
+            color = theme.good,
             startAngle = -90f,
             sweepAngle = 360 * progress,
             useCenter = false,

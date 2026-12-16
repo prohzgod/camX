@@ -1,16 +1,23 @@
 package com.alfred.camx
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -26,10 +33,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.alfred.camx.camera.FlashMode
 
@@ -97,10 +107,11 @@ private fun BarButton(
     enabled: Boolean = true,
     badge: String? = null,
 ) {
+    val theme = LocalAppTheme.current
     val color = when {
-        !enabled -> Color.White.copy(alpha = 0.35f)
-        active -> Palette.Accent
-        else -> Color.White
+        !enabled -> theme.icon.copy(alpha = 0.35f)
+        active -> theme.accent
+        else -> theme.icon
     }
     IconButton(onClick = onClick, enabled = enabled) {
         Row(Modifier.upright(quarterTurn), verticalAlignment = Alignment.CenterVertically) {
@@ -122,6 +133,7 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.quick_settings), style = MaterialTheme.typography.titleLarge)
+            ThemePicker(state.settings.theme) { theme -> viewModel.updateSettings { it.copy(theme = theme) } }
             if (state.hasFlash) {
                 Choice(
                     title = stringResource(R.string.flash),
@@ -154,6 +166,35 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
                 note = stringResource(R.string.measurements_note),
             ) { on ->
                 viewModel.updateSettings { it.copy(measurements = on) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemePicker(selected: AppTheme, onSelect: (AppTheme) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(R.string.theme_title, stringResource(selected.label)),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
+            for (theme in AppTheme.entries) {
+                val label = stringResource(theme.label)
+                val isSelected = theme == selected
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .selectable(isSelected, role = Role.RadioButton) { onSelect(theme) }
+                        .semantics { contentDescription = label }
+                        .border(2.dp, if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                        .padding(6.dp)
+                        .border(1.dp, Color(0xFF8A8A8A), CircleShape)
+                        .background(theme.body, CircleShape)
+                        .padding(8.dp)
+                        .background(theme.action, CircleShape),
+                )
             }
         }
     }

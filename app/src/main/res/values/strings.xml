@@ -57,4 +57,11 @@
     <string name="auto_shutter_waiting">Shoots when framing looks good</string>
     <string name="auto_shutter_counting">Looks good, hold that pose</string>
     <string name="one_decimal">%1$.1f</string>
+    <string name="theme_title">Colour theme: %1$s</string>
+    <string name="theme_film_gold">Film gold</string>
+    <string name="theme_classic_red">Classic red</string>
+    <string name="theme_machined_silver">Machined silver</string>
+    <string name="theme_forest_green">Forest green</string>
+    <string name="theme_tech_orange">Tech orange</string>
+    <string name="theme_monochrome">Black and white</string>
 </resources>

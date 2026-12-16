@@ -38,8 +38,9 @@ import com.alfred.camx.guidance.Suggestion
  */
 @Composable
 fun GuidanceStrip(viewModel: CameraViewModel, state: CameraUiState) {
+    val theme = LocalAppTheme.current
     Box(Modifier.fillMaxWidth().heightIn(min = 60.dp), contentAlignment = Alignment.Center) {
-        if (state.quarterTurn == 0) GuidanceMessage(viewModel, state)
+        if (state.quarterTurn == 0) GuidanceMessage(viewModel, state, textColor = theme.onBody, goodColor = theme.good)
     }
 }
 
@@ -51,17 +52,25 @@ fun GuidanceInFrame(viewModel: CameraViewModel, state: CameraUiState, modifier: 
         GuidanceMessage(
             viewModel = viewModel,
             state = state,
+            textColor = Color.White,
+            goodColor = FrameColors.Good,
             modifier = Modifier
                 .align(bottomOfPhoto(state.quarterTurn))
                 .rotatedInLayout((360 - state.quarterTurn) % 360)
                 .padding(16.dp)
-                .background(Palette.Scrim, RoundedCornerShape(22.dp)),
+                .background(FrameColors.Scrim, RoundedCornerShape(22.dp)),
         )
     }
 }
 
 @Composable
-private fun GuidanceMessage(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifier = Modifier) {
+private fun GuidanceMessage(
+    viewModel: CameraViewModel,
+    state: CameraUiState,
+    textColor: Color,
+    goodColor: Color,
+    modifier: Modifier = Modifier,
+) {
     val guidance by viewModel.guidance.collectAsStateWithLifecycle()
     val progress by viewModel.autoProgress.collectAsStateWithLifecycle()
     // Tiến độ đổi 10 lần mỗi giây, còn câu chữ chỉ quan tâm đã bắt đầu đếm hay chưa.
@@ -84,7 +93,7 @@ private fun GuidanceMessage(viewModel: CameraViewModel, state: CameraUiState, mo
     ) {
         Text(
             text = stringResource(text),
-            color = if (positive) Palette.Good else Color.White,
+            color = if (positive) goodColor else textColor,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier

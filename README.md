@@ -2,8 +2,8 @@
 
 App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem. Xử lý hoàn toàn trên máy, không cần mạng.
 
-**Đang ở giai đoạn 3:** chụp ảnh, nhận diện khung xương, và gợi ý bố cục bằng một câu trên khung hình. Chưa có
-gợi ý dáng.
+**Đang ở giai đoạn 3:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; nhận diện khung xương; gợi ý bố
+cục bằng một câu. Chưa có gợi ý dáng.
 Lộ trình đầy đủ: [docs/plan.md](docs/plan.md).
 
 ## Cần cài
@@ -46,8 +46,8 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 
 | Thư mục | Nhiệm vụ |
 | --- | --- |
-| `app/` | Giao diện Compose, xin quyền, trạng thái màn hình |
-| `camera/` | CameraX: preview, phân tích, chụp, lưu ảnh |
+| `app/` | Giao diện Compose, màu chủ đề, xin quyền, trạng thái màn hình |
+| `camera/` | CameraX: preview, phân tích, lấy nét, ánh sáng, zoom, chụp, lưu ảnh |
 | `analysis/` | Nhận diện khung xương bằng MediaPipe, giữ nhịp, đo độ trễ |
 | `guidance/` | Luật bố cục, chọn gợi ý để hiện, đo độ nghiêng. Không gọi API Android |
 | `imaging/` | Cầu nối Kotlin tới lõi hậu kỳ |

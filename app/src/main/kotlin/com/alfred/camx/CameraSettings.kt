@@ -6,6 +6,7 @@ import com.alfred.camx.camera.FlashMode
 
 /** Cài đặt được nhớ giữa các lần mở app. Hẹn giờ và tự chụp thì không, để app không chụp bất ngờ. */
 data class CameraSettings(
+    val theme: AppTheme = AppTheme.FILM_GOLD,
     val flash: FlashMode = FlashMode.AUTO,
     val grid: Boolean = true,
     val autoFace: Boolean = true,
@@ -20,6 +21,7 @@ class CameraSettingsStore(context: Context) {
     fun load(): CameraSettings {
         val defaults = CameraSettings()
         return CameraSettings(
+            theme = AppTheme.entries.firstOrNull { it.name == preferences.getString(THEME, null) } ?: defaults.theme,
             flash = FlashMode.entries.firstOrNull { it.name == preferences.getString(FLASH, null) } ?: defaults.flash,
             grid = preferences.getBoolean(GRID, defaults.grid),
             autoFace = preferences.getBoolean(AUTO_FACE, defaults.autoFace),
@@ -29,6 +31,7 @@ class CameraSettingsStore(context: Context) {
     }
 
     fun save(settings: CameraSettings) = preferences.edit {
+        putString(THEME, settings.theme.name)
         putString(FLASH, settings.flash.name)
         putBoolean(GRID, settings.grid)
         putBoolean(AUTO_FACE, settings.autoFace)
@@ -37,6 +40,7 @@ class CameraSettingsStore(context: Context) {
     }
 
     private companion object {
+        const val THEME = "theme"
         const val FLASH = "flash"
         const val GRID = "grid"
         const val AUTO_FACE = "auto_face"

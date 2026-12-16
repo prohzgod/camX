@@ -113,6 +113,7 @@ fun FocusControls(
 @Composable
 private fun FocusRing(locked: Boolean, quarterTurn: Int, onClick: () -> Unit, modifier: Modifier) {
     val label = stringResource(R.string.clear_focus)
+    val accent = LocalAppTheme.current.frameAccent
     Box(
         modifier
             .size(RING_SIZE)
@@ -129,7 +130,7 @@ private fun FocusRing(locked: Boolean, quarterTurn: Int, onClick: () -> Unit, mo
                 floatArrayOf(corner, perimeter / 4 - corner),
                 (corner - (perimeter / 4 - (size.width - 2 * radius.x))) / 2,
             )
-            for ((color, width) in listOf(Color.Black.copy(alpha = 0.45f) to 5.dp, Palette.Accent to 2.5.dp)) {
+            for ((color, width) in listOf(Color.Black.copy(alpha = 0.45f) to 5.dp, accent to 2.5.dp)) {
                 drawRoundRect(
                     color = color,
                     cornerRadius = radius,
@@ -141,7 +142,7 @@ private fun FocusRing(locked: Boolean, quarterTurn: Int, onClick: () -> Unit, mo
             Icon(
                 painter = painterResource(R.drawable.ic_lock),
                 contentDescription = null,
-                tint = Palette.Accent,
+                tint = accent,
                 modifier = Modifier.align(Alignment.Center).size(22.dp).upright(quarterTurn),
             )
         }
@@ -160,10 +161,11 @@ private fun ExposureSlider(
     val shown = maxOf(range.start, -2f)..minOf(range.endInclusive, 2f)
     val currentEv by rememberUpdatedState(ev)
     val label = stringResource(R.string.exposure)
+    val accent = LocalAppTheme.current.frameAccent
     Column(
         modifier = modifier
             .size(SLIDER_WIDTH, SLIDER_HEIGHT)
-            .background(Palette.Scrim, RoundedCornerShape(22.dp))
+            .background(FrameColors.Scrim, RoundedCornerShape(22.dp))
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(currentEv, shown)
@@ -179,7 +181,7 @@ private fun ExposureSlider(
         Icon(
             painter = painterResource(R.drawable.ic_sun),
             contentDescription = null,
-            tint = Palette.Accent,
+            tint = accent,
             modifier = Modifier.size(22.dp),
         )
         Canvas(
@@ -199,8 +201,8 @@ private fun ExposureSlider(
             val span = size.height - 2 * knob
             fun yOf(value: Float) = knob + span * (shown.endInclusive - value) / (shown.endInclusive - shown.start)
             drawLine(Color.White.copy(alpha = 0.35f), Offset(center.x, knob), Offset(center.x, size.height - knob), stroke, StrokeCap.Round)
-            drawLine(Palette.Accent, Offset(center.x, yOf(0f)), Offset(center.x, yOf(ev)), stroke, StrokeCap.Round)
-            drawCircle(Palette.Accent, knob, Offset(center.x, yOf(ev)))
+            drawLine(accent, Offset(center.x, yOf(0f)), Offset(center.x, yOf(ev)), stroke, StrokeCap.Round)
+            drawCircle(accent, knob, Offset(center.x, yOf(ev)))
         }
         Text(
             text = formatEv(ev),
@@ -223,9 +225,10 @@ fun ZoomButtons(viewModel: CameraViewModel, range: ClosedFloatingPointRange<Floa
     val presets = listOfNotNull(range.start.takeIf { it < 0.95f }, 1f, 2f.takeIf { it <= range.endInclusive })
     if (presets.size < 2) return
     val zoom by viewModel.zoom.collectAsStateWithLifecycle()
+    val accent = LocalAppTheme.current.frameAccent
     val active = presets.lastOrNull { zoom >= it - 0.05f } ?: presets.first()
     Row(
-        modifier = modifier.background(Palette.Scrim, CircleShape).padding(3.dp),
+        modifier = modifier.background(FrameColors.Scrim, CircleShape).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (preset in presets) {
@@ -245,7 +248,7 @@ fun ZoomButtons(viewModel: CameraViewModel, range: ClosedFloatingPointRange<Floa
             ) {
                 Text(
                     text = formatZoom(if (isActive) zoom else preset) + if (isActive) "×" else "",
-                    color = if (isActive) Palette.Accent else Color.White,
+                    color = if (isActive) accent else Color.White,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

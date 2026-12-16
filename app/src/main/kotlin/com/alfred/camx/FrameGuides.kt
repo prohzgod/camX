@@ -35,10 +35,11 @@ fun ThirdsGrid(modifier: Modifier = Modifier) {
 @Composable
 fun LevelLine(tilt: StateFlow<Float?>, quarterTurn: Int, modifier: Modifier = Modifier) {
     val degrees by tilt.collectAsStateWithLifecycle()
+    val accent = LocalAppTheme.current.frameAccent
     Canvas(modifier) {
         val current = degrees ?: return@Canvas
         val half = 45.dp.toPx()
-        val color = if (abs(current) < LEVEL_TOLERANCE_DEGREES) Palette.Good else Palette.Accent
+        val color = if (abs(current) < LEVEL_TOLERANCE_DEGREES) FrameColors.Good else accent
         rotate(-(quarterTurn + current)) {
             val start = Offset(center.x - half, center.y)
             val end = Offset(center.x + half, center.y)

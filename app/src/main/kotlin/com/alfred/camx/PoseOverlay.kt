@@ -67,7 +67,7 @@ private fun DrawScope.drawSkeleton(frame: PoseFrame, mirrored: Boolean) {
         start to end
     }
     // Viền tối vẽ trước để khung xương vẫn rõ trên nền sáng.
-    for ((color, width) in listOf(OutlineColor to 7.dp, Palette.Accent to 4.dp)) {
+    for ((color, width) in listOf(OutlineColor to 7.dp, FrameColors.Skeleton to 4.dp)) {
         for ((start, end) in bones) drawLine(color, start, end, width.toPx(), StrokeCap.Round)
         points[PoseJoint.NOSE]?.let { drawCircle(color, radius = width.toPx(), center = it) }
     }

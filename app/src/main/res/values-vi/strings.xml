@@ -56,4 +56,11 @@
     <string name="auto_shutter_waiting">Sẽ tự chụp khi bố cục ổn</string>
     <string name="auto_shutter_counting">Đẹp rồi, giữ nguyên dáng</string>
     <string name="one_decimal">%1$.1f</string>
+    <string name="theme_title">Màu chủ đề: %1$s</string>
+    <string name="theme_film_gold">Vàng phim</string>
+    <string name="theme_classic_red">Đỏ cổ điển</string>
+    <string name="theme_machined_silver">Bạc cơ khí</string>
+    <string name="theme_forest_green">Xanh rừng</string>
+    <string name="theme_tech_orange">Cam kỹ thuật</string>
+    <string name="theme_monochrome">Đen trắng</string>
 </resources>
