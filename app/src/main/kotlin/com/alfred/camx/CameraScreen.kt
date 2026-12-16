@@ -1,6 +1,5 @@
 package com.alfred.camx
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -12,9 +11,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,14 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.camera.Lens
+import com.alfred.camx.editor.EditorActivity
+
+private val TOP_BAR_HEIGHT = 56.dp
+private val CAPTURE_BAR_HEIGHT = 120.dp
+private val ZOOM_ROW_HEIGHT = 52.dp
+
+/** Vừa đủ hai dòng chữ nhỏ. */
+private val STRIP_MIN_HEIGHT = 44.dp
 
 @Composable
 fun CameraScreen(viewModel: CameraViewModel) {
@@ -48,54 +58,59 @@ fun CameraScreen(viewModel: CameraViewModel) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var attempt by remember { mutableIntStateOf(0) }
-    var settingsOpen by remember { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(lifecycleOwner, state.lens, attempt) {
         viewModel.openCamera(lifecycleOwner, state.lens)
     }
     DeviceSensors(viewModel)
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(LocalAppTheme.current.body)
             .safeDrawingPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TopBar(state, viewModel, onOpenSettings = { settingsOpen = true })
-        Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
-            Viewfinder(viewModel, state, Modifier.aspectRatio(3f / 4f).clipToBounds().background(Color.Black))
-            state.error?.let { error ->
-                ErrorMessage(
-                    text = stringResource(error),
-                    onRetry = if (state.ready) null else ({ attempt++ }),
-                )
-            }
-        }
-        GuidanceStrip(viewModel, state)
-        CaptureBar(
-            state = state,
-            autoProgress = viewModel.autoProgress,
-            onShutter = viewModel::onShutter,
-            onSwitchLens = viewModel::switchLens,
-            onOpenPhoto = { uri ->
-                val intent = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "image/jpeg")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                try {
-                    context.startActivity(intent)
-                } catch (_: ActivityNotFoundException) {
-                    viewModel.onNoPhotoViewer()
+        // Chia chỗ theo số đo cố định, để nút chụp không xê dịch khi câu gợi ý dài ngắn khác nhau.
+        val room = maxHeight - TOP_BAR_HEIGHT - CAPTURE_BAR_HEIGHT
+        val frameHeight = minOf(maxWidth * 4 / 3, room - STRIP_MIN_HEIGHT)
+        // Nút zoom nằm dưới khung hình để không che chân người. Màn hình ngắn thì đành để bên trong.
+        val zoomBelow = room - frameHeight >= STRIP_MIN_HEIGHT + ZOOM_ROW_HEIGHT
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            TopBar(state, viewModel, onOpenSettings = { settingsOpen = true }, Modifier.height(TOP_BAR_HEIGHT))
+            Box(Modifier.height(frameHeight).aspectRatio(3f / 4f), contentAlignment = Alignment.Center) {
+                Viewfinder(viewModel, state, zoomInside = !zoomBelow, Modifier.fillMaxSize().clipToBounds().background(Color.Black))
+                state.error?.let { error ->
+                    ErrorMessage(
+                        text = stringResource(error),
+                        onRetry = if (state.ready) null else ({ attempt++ }),
+                    )
                 }
-            },
-        )
+            }
+            if (zoomBelow) {
+                Box(Modifier.height(ZOOM_ROW_HEIGHT), contentAlignment = Alignment.BottomCenter) {
+                    if (state.ready) ZoomButtons(viewModel, state.zoomRange, state.quarterTurn, onFrame = false)
+                }
+            }
+            GuidanceStrip(viewModel, state, Modifier.weight(1f))
+            CaptureBar(
+                state = state,
+                autoProgress = viewModel.autoProgress,
+                onShutter = viewModel::onShutter,
+                onSwitchLens = viewModel::switchLens,
+                onEditPhoto = {
+                    context.startActivity(Intent(context, EditorActivity::class.java).setData(state.lastPhoto))
+                },
+                modifier = Modifier.height(CAPTURE_BAR_HEIGHT),
+            )
+        }
     }
     if (settingsOpen) QuickSettings(state, viewModel, onDismiss = { settingsOpen = false })
 }
 
 /** Khung hình và mọi lớp vẽ đè lên nó, từ dưới lên trên. */
 @Composable
-private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifier) {
+private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, zoomInside: Boolean, modifier: Modifier) {
     val surfaceRequest by viewModel.surfaceRequest.collectAsStateWithLifecycle()
     Box(modifier) {
         surfaceRequest?.let { request ->
@@ -125,11 +140,12 @@ private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, modifie
             AnalysisPanel(viewModel.analysisStatus, Modifier.align(Alignment.TopStart))
         }
         GuidanceInFrame(viewModel, state, Modifier.fillMaxSize())
-        if (state.ready) {
+        if (zoomInside && state.ready) {
             ZoomButtons(
                 viewModel = viewModel,
                 range = state.zoomRange,
                 quarterTurn = state.quarterTurn,
+                onFrame = true,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
             )
         }

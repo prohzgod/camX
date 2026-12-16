@@ -93,6 +93,35 @@ class CaptureTest {
     }
 
     @Test
+    fun speaksVietnameseByDefaultAndEnglishWhenChosen() {
+        val scenario = compose.activityRule.scenario
+        fun language(chosen: AppLanguage): String {
+            lateinit var text: String
+            scenario.onActivity { activity ->
+                ViewModelProvider(activity)[CameraViewModel::class.java].updateSettings { it.copy(language = chosen) }
+            }
+            scenario.recreate()
+            scenario.onActivity { text = it.getString(R.string.take_photo) }
+            return text
+        }
+
+        assertEquals("Chụp ảnh", compose.activity.getString(R.string.take_photo))
+        assertEquals("Take photo", language(AppLanguage.ENGLISH))
+        assertEquals("Chụp ảnh", language(AppLanguage.VIETNAMESE))
+    }
+
+    @Test
+    fun stampOnCaptureSavesASecondPhoto() {
+        val before = savedPhotos()
+        val viewModel = ViewModelProvider(compose.activity)[CameraViewModel::class.java]
+        compose.runOnUiThread { viewModel.updateSettings { it.copy(stampOnCapture = true) } }
+        compose.waitUntil(TIMEOUT_MILLIS) { viewModel.state.value.ready }
+        compose.runOnUiThread { viewModel.onShutter() }
+        compose.waitUntil(TIMEOUT_MILLIS) { savedPhotos().size == before.size + 2 }
+        compose.runOnUiThread { viewModel.updateSettings { CameraSettings() } }
+    }
+
+    @Test
     fun levelLineIsDrawnWhenThePhoneIsUpright() {
         val activity = compose.activity
         val viewModel = ViewModelProvider(activity)[CameraViewModel::class.java]

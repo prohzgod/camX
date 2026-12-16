@@ -15,8 +15,8 @@ android {
         applicationId = "com.alfred.camx"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Khớp với các ABI mà lõi Rust được build, để máy 32-bit không cài nhầm bản thiếu thư viện.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -46,6 +46,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    bundle {
+        // Ngôn ngữ chọn trong app có thể khác ngôn ngữ máy, nên bản cài phải có đủ cả hai.
+        language { enableSplit = false }
+    }
     androidResources {
         // Để MediaPipe đọc thẳng model từ APK, không phải giải nén ra bộ nhớ.
         noCompress += "task"
@@ -68,9 +72,12 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

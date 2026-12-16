@@ -92,18 +92,18 @@ def main(apk: str, screenshot: Path) -> int:
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     try:
-        tap(wait_for_button("Take photo"))
-        wait_for_button("Open last photo")
+        tap(wait_for_button("Chụp ảnh"))
+        wait_for_button("Mở ảnh vừa chụp")
 
         # Bảng số đo mặc định tắt, nên phải bật trong cài đặt nhanh.
-        tap(wait_for_button("Quick settings"))
-        tap(wait_for("công tắc số đo", lambda: find_text("Skeleton and measurements")))
+        tap(wait_for_button("Cài đặt nhanh"))
+        tap(wait_for("công tắc số đo", lambda: find_text("Khung xương và số đo")))
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         print(f"::notice::Nhận diện dáng trên máy ảo: {measure_analysis_rate()}")
 
         # Trọng lực khi máy xoay 8 độ ngược chiều kim đồng hồ, tức là nghiêng trái.
         adb("emu", "sensor", "set", "acceleration", "1.365:9.715:0")
-        wait_for("gợi ý máy nghiêng trái", lambda: find_text("The phone is leaning left. Straighten it."))
+        wait_for("gợi ý máy nghiêng trái", lambda: find_text("Máy đang nghiêng trái. Chỉnh lại cho thẳng."))
     except TimeoutError as error:
         print(f"::error::{error}")
         Path("logcat.txt").write_bytes(adb("logcat", "-d"))

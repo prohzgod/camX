@@ -7,6 +7,11 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Chỉ xin khi người dùng bật "Lưu vị trí vào ảnh" hoặc bấm "Dùng vị trí hiện tại". -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- App không cần mạng. Gỡ hẳn quyền này để không thư viện nào gửi được gì ra ngoài. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
@@ -29,5 +34,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".editor.EditorActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
     </application>
 </manifest>

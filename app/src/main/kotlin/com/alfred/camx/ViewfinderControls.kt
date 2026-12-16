@@ -219,16 +219,30 @@ private fun formatEv(ev: Float): String {
     return sign + stringResource(R.string.one_decimal, abs(ev))
 }
 
-/** Nút zoom: mức rộng nhất của máy nếu có, 1× và 2×. Nút đang chọn hiện đúng mức zoom hiện tại. */
+/**
+ * Nút zoom: mức rộng nhất của máy nếu có, 1× và 2×. Nút đang chọn hiện đúng mức zoom hiện tại.
+ *
+ * @param onFrame nằm đè lên khung hình, nên phải dùng màu đọc được trên mọi ảnh.
+ */
 @Composable
-fun ZoomButtons(viewModel: CameraViewModel, range: ClosedFloatingPointRange<Float>, quarterTurn: Int, modifier: Modifier = Modifier) {
+fun ZoomButtons(
+    viewModel: CameraViewModel,
+    range: ClosedFloatingPointRange<Float>,
+    quarterTurn: Int,
+    onFrame: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val presets = listOfNotNull(range.start.takeIf { it < 0.95f }, 1f, 2f.takeIf { it <= range.endInclusive })
     if (presets.size < 2) return
     val zoom by viewModel.zoom.collectAsStateWithLifecycle()
-    val accent = LocalAppTheme.current.frameAccent
+    val theme = LocalAppTheme.current
+    val background = if (onFrame) FrameColors.Scrim else theme.chip
+    val text = if (onFrame) Color.White else theme.onBody
+    val activeBackground = if (onFrame) Color(0xFF111111) else theme.action
+    val activeText = if (onFrame) theme.frameAccent else theme.onAction
     val active = presets.lastOrNull { zoom >= it - 0.05f } ?: presets.first()
     Row(
-        modifier = modifier.background(FrameColors.Scrim, CircleShape).padding(3.dp),
+        modifier = modifier.background(background, CircleShape).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (preset in presets) {
@@ -238,7 +252,7 @@ fun ZoomButtons(viewModel: CameraViewModel, range: ClosedFloatingPointRange<Floa
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(if (isActive) Color(0xFF111111) else Color.Transparent)
+                    .background(if (isActive) activeBackground else Color.Transparent)
                     .clickable(role = Role.Button) { viewModel.zoomTo(preset) }
                     .semantics {
                         contentDescription = label
@@ -248,7 +262,7 @@ fun ZoomButtons(viewModel: CameraViewModel, range: ClosedFloatingPointRange<Floa
             ) {
                 Text(
                     text = formatZoom(if (isActive) zoom else preset) + if (isActive) "×" else "",
-                    color = if (isActive) accent else Color.White,
+                    color = if (isActive) activeText else text,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

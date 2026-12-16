@@ -4,9 +4,9 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,10 +38,19 @@ import com.alfred.camx.guidance.Suggestion
  * Cầm ngang thì chữ chuyển vào trong ảnh, xem [GuidanceInFrame].
  */
 @Composable
-fun GuidanceStrip(viewModel: CameraViewModel, state: CameraUiState) {
+fun GuidanceStrip(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifier = Modifier) {
     val theme = LocalAppTheme.current
-    Box(Modifier.fillMaxWidth().heightIn(min = 60.dp), contentAlignment = Alignment.Center) {
-        if (state.quarterTurn == 0) GuidanceMessage(viewModel, state, textColor = theme.onBody, goodColor = theme.good)
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (state.quarterTurn == 0) {
+            GuidanceMessage(
+                viewModel = viewModel,
+                state = state,
+                textColor = theme.onBody,
+                goodColor = theme.good,
+                // Chỗ hẹp thì dùng chữ nhỏ hơn, để câu hai dòng không bị cắt.
+                textStyle = if (maxHeight < 64.dp) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+            )
+        }
     }
 }
 
@@ -58,7 +68,8 @@ fun GuidanceInFrame(viewModel: CameraViewModel, state: CameraUiState, modifier: 
                 .align(bottomOfPhoto(state.quarterTurn))
                 .rotatedInLayout((360 - state.quarterTurn) % 360)
                 .padding(16.dp)
-                .background(FrameColors.Scrim, RoundedCornerShape(22.dp)),
+                .background(FrameColors.Scrim, RoundedCornerShape(22.dp))
+                .padding(vertical = 8.dp),
         )
     }
 }
@@ -70,6 +81,7 @@ private fun GuidanceMessage(
     textColor: Color,
     goodColor: Color,
     modifier: Modifier = Modifier,
+    textStyle: TextStyle = MaterialTheme.typography.titleMedium,
 ) {
     val guidance by viewModel.guidance.collectAsStateWithLifecycle()
     val progress by viewModel.autoProgress.collectAsStateWithLifecycle()
@@ -87,14 +99,14 @@ private fun GuidanceMessage(
     val positive = counting || text == R.string.guide_good
 
     Row(
-        modifier = modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+        modifier = modifier.padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(text),
             color = if (positive) goodColor else textColor,
-            style = MaterialTheme.typography.titleMedium,
+            style = textStyle,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .weight(1f, fill = false)

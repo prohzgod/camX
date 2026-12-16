@@ -1,6 +1,7 @@
 package com.alfred.camx
 
 import android.app.Application
+import android.location.Location
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
@@ -24,8 +25,11 @@ import com.alfred.camx.guidance.GuidanceEngine
 import com.alfred.camx.guidance.Person
 import com.alfred.camx.guidance.Scene
 import com.alfred.camx.guidance.TiltMeter
+import com.alfred.camx.stamp.StampedCopy
+import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Điểm người dùng chọn để lấy nét, tọa độ 0..1 trên preview. */
 data class FocusMark(val x: Float, val y: Float, val locked: Boolean)
@@ -66,11 +71,20 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val settingsStore = CameraSettingsStore(application)
     private val analyzer = PoseAnalyzer(application)
     private val session = CameraSession(application, analyzer.executor, analyzer)
+    private val location = LocationSource(application)
+    private val stampedCopy = StampedCopy(application)
     private val tiltMeter = TiltMeter()
     private val faceFocus = FaceFocus()
     private var guidanceJob: Job? = null
     private var countdownJob: Job? = null
     private var focusTimeoutJob: Job? = null
+    private var locationJob: Job? = null
+
+    /** Vị trí gần nhất, lấy sẵn để lúc bấm chụp không phải chờ. */
+    private var lastLocation: Location? = null
+
+    /** Đóng dấu từng ảnh một: hai ảnh lớn cùng lúc dễ làm cạn bộ nhớ. */
+    private val stampDispatcher = Dispatchers.Default.limitedParallelism(1)
 
     /** Mặt trong khung hình gần nhất, theo tọa độ preview. */
     private var face: Face? = null
@@ -149,7 +163,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateSettings(change: (CameraSettings) -> CameraSettings) {
-        val settings = change(_state.value.settings)
+        val before = _state.value.settings
+        val settings = change(before)
         _state.update { it.copy(settings = settings) }
         settingsStore.save(settings)
         session.setFlash(settings.flash)
@@ -157,6 +172,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             faceFocus.reset()
             session.releaseFocus()
         }
+        if (settings.saveLocation != before.saveLocation) followLocation()
     }
 
     fun setTimer(seconds: Int) {
@@ -252,8 +268,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _state.update { it.copy(capturing = true, error = null) }
         viewModelScope.launch {
             try {
-                val uri = session.capture(onStarted = { _state.update { it.copy(shots = it.shots + 1) } })
+                val uri = session.capture(
+                    location = lastLocation,
+                    onStarted = { _state.update { it.copy(shots = it.shots + 1) } },
+                )
                 _state.update { it.copy(lastPhoto = uri) }
+                if (_state.value.settings.stampOnCapture) saveStampedCopy(uri)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -265,8 +285,36 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun saveStampedCopy(photo: Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(stampDispatcher) { stampedCopy.save(photo) }
+            } catch (e: IOException) {
+                Log.e(TAG, "Cannot save the stamped copy", e)
+                _state.update { it.copy(error = R.string.error_stamp) }
+            } catch (e: OutOfMemoryError) {
+                Log.e(TAG, "Not enough memory to stamp the photo", e)
+                _state.update { it.copy(error = R.string.error_stamp) }
+            }
+        }
+    }
+
+    /** Cập nhật vị trí trong lúc màn hình đang mở, chỉ khi người dùng đã bật lưu vị trí. */
+    private fun followLocation() {
+        locationJob?.cancel()
+        lastLocation = null
+        if (!_state.value.settings.saveLocation) return
+        locationJob = viewModelScope.launch {
+            while (true) {
+                location.current()?.let { lastLocation = it }
+                delay(LOCATION_INTERVAL_MILLIS)
+            }
+        }
+    }
+
     /** Gọi khi màn hình camera hiện ra, đi cùng [onScreenStopped]. */
     fun onScreenStarted() {
+        followLocation()
         guidanceJob?.cancel()
         guidanceJob = viewModelScope.launch {
             val engine = GuidanceEngine()
@@ -294,6 +342,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onScreenStopped() {
+        locationJob?.cancel()
         guidanceJob?.cancel()
         _guidance.value = Guidance.None
         _autoProgress.value = 0f
@@ -332,14 +381,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _state.update { it.copy(quarterTurn = turn) }
     }
 
-    fun onNoPhotoViewer() = _state.update { it.copy(error = R.string.error_no_viewer) }
-
     override fun onCleared() = analyzer.close()
 
     private companion object {
         const val TAG = "CamX"
         const val GUIDANCE_INTERVAL_MILLIS = 100L
         const val STALE_AFTER_NANOS = 1_000_000_000L
+        const val LOCATION_INTERVAL_MILLIS = 60_000L
         const val FOCUS_TIMEOUT_MILLIS = 5_000L
         const val BRIGHTEN_EV = 1f
     }

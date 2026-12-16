@@ -1,5 +1,8 @@
 package com.alfred.camx
 
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,10 +34,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,9 +55,9 @@ private val TIMERS = listOf(0, 3, 10)
 
 /** Hàng nút trên cùng: flash, hẹn giờ, lưới, tự chụp, cài đặt nhanh. */
 @Composable
-fun TopBar(state: CameraUiState, viewModel: CameraViewModel, onOpenSettings: () -> Unit) {
+fun TopBar(state: CameraUiState, viewModel: CameraViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -134,6 +142,17 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
         ) {
             Text(stringResource(R.string.quick_settings), style = MaterialTheme.typography.titleLarge)
             ThemePicker(state.settings.theme) { theme -> viewModel.updateSettings { it.copy(theme = theme) } }
+            val activity = LocalActivity.current
+            Choice(
+                title = stringResource(R.string.language),
+                options = AppLanguage.entries,
+                selected = state.settings.language,
+                label = { it.label },
+                onSelect = { language ->
+                    viewModel.updateSettings { it.copy(language = language) }
+                    activity?.recreate()
+                },
+            )
             if (state.hasFlash) {
                 Choice(
                     title = stringResource(R.string.flash),
@@ -160,6 +179,14 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
             Toggle(stringResource(R.string.volume_shutter), state.settings.volumeShutter) { on ->
                 viewModel.updateSettings { it.copy(volumeShutter = on) }
             }
+            SaveLocationToggle(state.settings.saveLocation) { on -> viewModel.updateSettings { it.copy(saveLocation = on) } }
+            Toggle(
+                title = stringResource(R.string.stamp_on_capture),
+                checked = state.settings.stampOnCapture,
+                note = stringResource(R.string.stamp_on_capture_note),
+            ) { on ->
+                viewModel.updateSettings { it.copy(stampOnCapture = on) }
+            }
             Toggle(
                 title = stringResource(R.string.measurements),
                 checked = state.settings.measurements,
@@ -168,6 +195,24 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
                 viewModel.updateSettings { it.copy(measurements = on) }
             }
         }
+    }
+}
+
+/** Chỉ bật được khi đã có quyền vị trí. Chưa có thì xin ngay lúc bật. */
+@Composable
+private fun SaveLocationToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { results ->
+        denied = true !in results.values
+        if (!denied) onChange(true)
+    }
+    Toggle(
+        title = stringResource(R.string.save_location),
+        checked = checked,
+        note = stringResource(if (denied) R.string.location_denied else R.string.save_location_note),
+    ) { on ->
+        if (on && !LocationSource(context).isAllowed()) launcher.launch(LocationSource.PERMISSIONS) else onChange(on)
     }
 }
 

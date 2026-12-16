@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import android.util.Size
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,37 +60,61 @@ fun CaptureBar(
     autoProgress: StateFlow<Float>,
     onShutter: () -> Unit,
     onSwitchLens: () -> Unit,
-    onOpenPhoto: (Uri) -> Unit,
+    /** Mở màn hình chỉnh với ảnh vừa chụp, hoặc để người dùng chọn ảnh nếu chưa chụp tấm nào. */
+    onEditPhoto: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val theme = LocalAppTheme.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 40.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(56.dp).upright(state.quarterTurn)) {
-            state.lastPhoto?.let { uri -> LastPhoto(uri = uri, onClick = { onOpenPhoto(uri) }) }
+            val photo = state.lastPhoto
+            if (photo != null) {
+                LastPhoto(photo, onEditPhoto)
+            } else {
+                RoundButton(R.drawable.ic_photo, R.string.edit_photo, onEditPhoto)
+            }
         }
         ShutterButton(state, autoProgress, onShutter)
         Box(Modifier.size(56.dp)) {
             if (state.lenses.size > 1) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(theme.chip)
-                        .clickable(enabled = !state.capturing, role = Role.Button, onClick = onSwitchLens),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_switch_camera),
-                        contentDescription = stringResource(R.string.switch_camera),
-                        tint = theme.onBody,
-                        modifier = Modifier.size(26.dp).upright(state.quarterTurn),
-                    )
-                }
+                RoundButton(
+                    icon = R.drawable.ic_switch_camera,
+                    label = R.string.switch_camera,
+                    onClick = onSwitchLens,
+                    enabled = !state.capturing,
+                    iconModifier = Modifier.upright(state.quarterTurn),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun RoundButton(
+    @DrawableRes icon: Int,
+    @StringRes label: Int,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    iconModifier: Modifier = Modifier,
+) {
+    val theme = LocalAppTheme.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(CircleShape)
+            .background(theme.chip)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = stringResource(label),
+            tint = theme.onBody,
+            modifier = Modifier.size(26.dp).then(iconModifier),
+        )
     }
 }
 
