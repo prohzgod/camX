@@ -96,6 +96,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     }
 
     private fun analyzeFrame(frame: ImageProxy) {
+        val arrivedAt = System.nanoTime()
         val fps = analysisFps(thermalStatus)
         if (fps == 0) {
             _pose.value = null
@@ -120,6 +121,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
             PendingFrame(
                 timestampMillis = lastTimestampMillis,
                 capturedAtNanos = captureTimeNanos(sensorNanos, now, SystemClock.elapsedRealtimeNanos()),
+                arrivedAtNanos = arrivedAt,
                 sentAtNanos = now,
                 photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360),
                 aspectRatio = bitmap.width.toFloat() / bitmap.height,
@@ -145,7 +147,12 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         // Kết quả của camera cũ hoặc của khung đã bị coi là kẹt.
         if (frame == null || frame.timestampMillis != timestampMillis || !pending.compareAndSet(frame, null)) return
 
-        tracker.recordResult(now, frame.sentAtNanos - frame.capturedAtNanos, now - frame.sentAtNanos)
+        tracker.recordResult(
+            nowNanos = now,
+            cameraNanos = frame.arrivedAtNanos - frame.capturedAtNanos,
+            prepareNanos = frame.sentAtNanos - frame.arrivedAtNanos,
+            modelNanos = now - frame.sentAtNanos,
+        )
         _pose.value = if (landmarks.isEmpty()) {
             null
         } else {
@@ -240,6 +247,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     private class PendingFrame(
         val timestampMillis: Long,
         val capturedAtNanos: Long,
+        val arrivedAtNanos: Long,
         val sentAtNanos: Long,
         val photoToPreviewDegrees: Int,
         val aspectRatio: Float,

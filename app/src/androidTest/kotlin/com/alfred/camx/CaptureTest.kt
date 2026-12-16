@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -89,6 +90,26 @@ class CaptureTest {
 
         assertEquals("Two shutters look the same", drawings.size, drawings.toSet().size)
         compose.runOnUiThread { viewModel.updateSettings { CameraSettings() } }
+    }
+
+    @Test
+    fun levelLineIsDrawnWhenThePhoneIsUpright() {
+        val activity = compose.activity
+        val viewModel = ViewModelProvider(activity)[CameraViewModel::class.java]
+        compose.runOnUiThread { viewModel.updateSettings { CameraSettings(grid = true) } }
+        // Máy ảo mặc định đứng thẳng, nên đường cân bằng phải nằm ngang và đổi sang màu "đã thẳng".
+        compose.waitUntil(TIMEOUT_MILLIS) { viewModel.tilt.value?.let { abs(it) < 1 } == true }
+        compose.waitForIdle()
+
+        val pixels = compose.onNodeWithContentDescription(activity.getString(R.string.viewfinder)).captureToImage().toPixelMap()
+        val center = pixels[pixels.width / 2, pixels.height / 2]
+        val expected = FrameColors.Good
+        val difference = maxOf(
+            abs(center.red - expected.red),
+            abs(center.green - expected.green),
+            abs(center.blue - expected.blue),
+        )
+        assertTrue("Center pixel is $center", difference < 0.05f)
     }
 
     /** Id và dung lượng ảnh do app tạo trong Pictures/CamX. */

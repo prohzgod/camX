@@ -19,7 +19,7 @@
     <string name="analysis_latency">Delay %1$.0f ms · 95%% under %2$.0f ms</string>
     <string name="analysis_no_person">No person in view</string>
     <string name="analysis_thermal">Heat level %1$d of 6</string>
-    <string name="analysis_stages">Camera %1$.0f · model %2$.0f · draw %3$.0f ms</string>
+    <string name="analysis_stages">Camera %1$.0f · prepare %2$.0f · model %3$.0f · draw %4$.0f ms</string>
     <string name="guide_good">Framing looks good</string>
     <string name="guide_head_at_edge">The head is too close to the top. Aim a little higher.</string>
     <string name="guide_hands_cut">The frame cuts through an arm. Step back a little.</string>

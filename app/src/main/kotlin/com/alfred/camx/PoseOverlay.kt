@@ -111,6 +111,7 @@ private fun statusLines(status: AnalysisStatus): List<String> = when (status) {
             stringResource(
                 R.string.analysis_stages,
                 performance.cameraMillis ?: 0f,
+                performance.prepareMillis ?: 0f,
                 performance.modelMillis ?: 0f,
                 performance.drawMillis ?: 0f,
             ),

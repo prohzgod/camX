@@ -18,7 +18,7 @@
     <string name="analysis_latency">Trễ %1$.0f ms · 95%% dưới %2$.0f ms</string>
     <string name="analysis_no_person">Chưa thấy người</string>
     <string name="analysis_thermal">Mức nhiệt %1$d trên 6</string>
-    <string name="analysis_stages">Camera %1$.0f · model %2$.0f · vẽ %3$.0f ms</string>
+    <string name="analysis_stages">Camera %1$.0f · chuẩn bị %2$.0f · model %3$.0f · vẽ %4$.0f ms</string>
     <string name="guide_good">Bố cục ổn</string>
     <string name="guide_head_at_edge">Đầu sát mép trên. Hướng máy lên một chút.</string>
     <string name="guide_hands_cut">Khung đang cắt vào tay. Lùi lại một chút.</string>
