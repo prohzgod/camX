@@ -13,6 +13,12 @@ MAX_LENGTH = 3000
 # Bỏ các dòng "at ..." để thấy nguyên nhân thay vì cả stack trace.
 LOG_PATTERN = re.compile(r" [WEF] (CamX\w*|CameraX|Camera\w*|CXCP|AndroidRuntime)\s*: (?!\s*at ).*")
 
+# Vì sao tiến trình chết: lỗi native kèm ngăn xếp, lỗi Java kèm ngăn xếp, hoặc bị hệ thống tắt do thiếu bộ nhớ.
+CRASH_PATTERN = re.compile(
+    r" F DEBUG\s*: .*(signal|Abort message|>>>|#\d\d pc)| F libc\s*: | E AndroidRuntime\s*: "
+    r"|lowmemorykiller|ActivityManager: (Killing|Process) .*camx"
+)
+
 
 def escape(text: str) -> str:
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
@@ -42,7 +48,10 @@ def main(root: Path) -> None:
 
     logcat = root / "logcat.txt"
     if logcat.exists():
-        lines = [line for line in logcat.read_text(errors="replace").splitlines() if LOG_PATTERN.search(line)]
+        log = logcat.read_text(errors="replace").splitlines()
+        if crash := [line[33:] for line in log if CRASH_PATTERN.search(line)]:
+            print(f"::error title=Tiến trình chết::{escape(chr(10).join(crash)[:MAX_LENGTH])}")
+        lines = [line for line in log if LOG_PATTERN.search(line)]
         print(f"::error title=Log camera::{escape(chr(10).join(lines)[-MAX_LENGTH:])}")
 
 
