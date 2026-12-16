@@ -100,6 +100,8 @@ Số dáng có thể tăng gần như không giới hạn, vì app chỉ lưu t�
 
 ### Quy trình biến ảnh thành dáng
 
+COCO đã có sẵn nhãn khớp nên bỏ qua bước 1. Cách lọc dáng đẹp nằm ở `tools/pose-pipeline/README.md`.
+
 1. Chạy MediaPipe bản heavy trên máy tính để lấy 33 điểm khớp.
 2. Loại ảnh có khớp chính bị che hoặc độ tin cậy dưới 0,8.
 3. Chuẩn hóa theo tâm hông và chiều dài thân, rồi tính góc khớp.

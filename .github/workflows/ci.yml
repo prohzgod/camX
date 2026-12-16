@@ -13,6 +13,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  poses:
+    name: Pose pipeline
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/pose-pipeline
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install numpy==2.3.5 pytest==9.0.2 ruff==0.14.10
+      - run: ruff check --line-length 120 . && ruff format --line-length 120 --check .
+      - run: python -m pytest -q
+
   rust:
     name: Rust core
     runs-on: ubuntu-latest
