@@ -84,6 +84,7 @@ jobs:
           target: google_apis
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: |
+            adb logcat -G 16M
             ./gradlew --continue :imaging:connectedDebugAndroidTest :analysis:connectedDebugAndroidTest :app:connectedDebugAndroidTest || { adb logcat -d > logcat.txt; exit 1; }
             python3 scripts/smoke_test.py app/build/outputs/apk/release/app-release.apk screenshot.png
       - name: Upload screenshot
@@ -91,7 +92,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: screenshot
-          path: screenshot.png
+          path: |
+            screenshot.png
+            camera.png
+            editor-*.png
           if-no-files-found: ignore
       - name: Report failed tests
         if: failure()

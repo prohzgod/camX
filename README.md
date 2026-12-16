@@ -1,9 +1,10 @@
 # CamX
 
-App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem. Xử lý hoàn toàn trên máy, không cần mạng.
+App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem, kèm chỉnh sửa ảnh. Xử lý hoàn toàn trên máy,
+không cần mạng.
 
-**Đang ở giai đoạn 3:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; nhận diện khung xương; gợi ý bố
-cục bằng một câu. Chưa có gợi ý dáng.
+**Đang ở giai đoạn 4:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; nhận diện khung xương; gợi ý bố
+cục bằng một câu; chỉnh ảnh với 40 bộ lọc và dấu CamX. Chưa có gợi ý dáng.
 Lộ trình đầy đủ: [docs/plan.md](docs/plan.md).
 
 ## Cần cài
@@ -46,7 +47,9 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 
 | Thư mục | Nhiệm vụ |
 | --- | --- |
-| `app/` | Giao diện Compose, màu chủ đề, xin quyền, trạng thái màn hình |
+| `app/` | Giao diện Compose, màu chủ đề, ngôn ngữ, xin quyền, trạng thái màn hình |
+| `app/…/editor` | Màn hình chỉnh ảnh: các bước hoàn tác, cắt, bộ lọc tự tạo, ghép ảnh |
+| `app/…/stamp` | Dấu CamX: nội dung, kiểu dáng, cách vẽ |
 | `camera/` | CameraX: preview, phân tích, lấy nét, ánh sáng, zoom, chụp, lưu ảnh |
 | `analysis/` | Nhận diện khung xương bằng MediaPipe, giữ nhịp, đo độ trễ |
 | `guidance/` | Luật bố cục, chọn gợi ý để hiện, đo độ nghiêng. Không gọi API Android |
@@ -55,9 +58,15 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 | `rust/crates/imaging-jni` | Lớp JNI mỏng, đọc thẳng vùng nhớ của Bitmap |
 | `pose-data/` | Nguồn và giấy phép của ảnh dùng để tạo dáng mẫu |
 
-App không xin quyền Internet, và CI chặn bản build nào có quyền này.
+App không xin quyền Internet, và CI chặn bản build nào có quyền này. Quyền vị trí chỉ được xin khi người dùng tự bật
+lưu vị trí hoặc bấm lấy tọa độ cho dấu.
+
+Giao diện có tiếng Việt và tiếng Anh, mặc định tiếng Việt dù máy đặt ngôn ngữ nào. Thêm chuỗi mới phải thêm ở cả
+`values` (tiếng Anh) và `values-vi`.
+
+Phông chữ Be Vietnam Pro và Patrick Hand dùng giấy phép SIL Open Font 1.1, xem `licenses/`.
 
 Model nhận diện dáng (MediaPipe Pose Landmarker lite, Google, giấy phép Apache 2.0) được Gradle tải về lúc build và
 kiểm tra mã SHA-256.
 
-Module `poses` trong plan sẽ được thêm ở giai đoạn 4.
+Module `poses` trong plan sẽ được thêm ở giai đoạn 5.

@@ -1,10 +1,17 @@
 //! Lõi hậu kỳ ảnh. Không phụ thuộc Android, nên test được trên máy tính.
 
-mod exposure;
+mod color;
+mod geometry;
+mod looks;
+mod lut;
+mod render;
 
 use std::fmt;
 
-pub use exposure::adjust_exposure;
+pub use geometry::{Crop, Geometry};
+pub use looks::{LOOKS, LensFilter, Look, Recipe, Tweaks};
+pub use lut::Lut;
+pub use render::{Adjustments, LookStyle, render};
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -27,7 +34,41 @@ impl fmt::Display for ImageError {
 
 impl std::error::Error for ImageError {}
 
-/// Vùng ảnh RGBA 8-bit có thể ghi. Mỗi hàng dài `stride` byte, phần dư cuối hàng không được đụng tới.
+/// Ảnh RGBA 8-bit chỉ đọc. Mỗi hàng dài `stride` byte, phần dư cuối hàng bị bỏ qua.
+#[derive(Debug)]
+pub struct RgbaImage<'a> {
+    data: &'a [u8],
+    row_bytes: usize,
+    stride: usize,
+    height: usize,
+}
+
+impl<'a> RgbaImage<'a> {
+    pub fn new(
+        data: &'a [u8],
+        width: usize,
+        height: usize,
+        stride: usize,
+    ) -> Result<Self, ImageError> {
+        let row_bytes = check_layout(data.len(), width, height, stride)?;
+        Ok(Self {
+            data,
+            row_bytes,
+            stride,
+            height,
+        })
+    }
+
+    fn width(&self) -> usize {
+        self.row_bytes / BYTES_PER_PIXEL
+    }
+
+    fn row(&self, y: usize) -> &[u8] {
+        &self.data[y * self.stride..][..self.row_bytes]
+    }
+}
+
+/// Vùng ảnh RGBA 8-bit có thể ghi. Phần dư cuối mỗi hàng không được đụng tới.
 #[derive(Debug)]
 pub struct RgbaImageMut<'a> {
     data: &'a mut [u8],
@@ -43,30 +84,33 @@ impl<'a> RgbaImageMut<'a> {
         height: usize,
         stride: usize,
     ) -> Result<Self, ImageError> {
-        let row_bytes = width
-            .checked_mul(BYTES_PER_PIXEL)
-            .ok_or(ImageError::InvalidLayout)?;
-        let needed = stride
-            .checked_mul(height)
-            .ok_or(ImageError::InvalidLayout)?;
-        if width == 0 || height == 0 || stride < row_bytes || data.len() < needed {
-            return Err(ImageError::InvalidLayout);
-        }
+        let row_bytes = check_layout(data.len(), width, height, stride)?;
         Ok(Self {
-            data,
+            data: &mut data[..stride * height],
             row_bytes,
             stride,
             height,
         })
     }
+}
 
-    fn rows_mut(&mut self) -> impl Iterator<Item = &mut [u8]> {
-        let row_bytes = self.row_bytes;
-        self.data
-            .chunks_exact_mut(self.stride)
-            .take(self.height)
-            .map(move |row| &mut row[..row_bytes])
+/// Trả về số byte của một hàng nếu ảnh nằm gọn trong `length` byte.
+fn check_layout(
+    length: usize,
+    width: usize,
+    height: usize,
+    stride: usize,
+) -> Result<usize, ImageError> {
+    let row_bytes = width
+        .checked_mul(BYTES_PER_PIXEL)
+        .ok_or(ImageError::InvalidLayout)?;
+    let needed = stride
+        .checked_mul(height)
+        .ok_or(ImageError::InvalidLayout)?;
+    if width == 0 || height == 0 || stride < row_bytes || length < needed {
+        return Err(ImageError::InvalidLayout);
     }
+    Ok(row_bytes)
 }
 
 #[cfg(test)]

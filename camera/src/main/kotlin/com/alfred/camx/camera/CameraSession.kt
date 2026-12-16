@@ -2,6 +2,7 @@ package com.alfred.camx.camera
 
 import android.content.ContentValues
 import android.content.Context
+import android.location.Location
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -169,9 +170,10 @@ class CameraSession(
     /**
      * Chụp và lưu ảnh JPEG vào Pictures/CamX.
      *
+     * @param location ghi vào EXIF của ảnh, null là không ghi.
      * @param onStarted chạy trên main thread lúc cảm biến bắt đầu phơi sáng, để báo đã chụp.
      */
-    suspend fun capture(onStarted: () -> Unit): Uri {
+    suspend fun capture(location: Location?, onStarted: () -> Unit): Uri {
         val name = "CamX_" + LocalDateTime.now().format(FILE_NAME_FORMAT)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -182,7 +184,7 @@ class CameraSession(
             context.contentResolver,
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             values,
-        ).build()
+        ).setMetadata(ImageCapture.Metadata().also { it.location = location }).build()
 
         return suspendCancellableCoroutine { continuation ->
             imageCapture.takePicture(
