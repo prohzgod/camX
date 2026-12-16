@@ -20,9 +20,15 @@ import com.alfred.camx.camera.quarterTurn
 import com.alfred.camx.guidance.AutoShutter
 import com.alfred.camx.guidance.Face
 import com.alfred.camx.guidance.FaceFocus
+import com.alfred.camx.guidance.Figure
 import com.alfred.camx.guidance.Guidance
 import com.alfred.camx.guidance.GuidanceEngine
+import com.alfred.camx.guidance.ModelPose
 import com.alfred.camx.guidance.Person
+import com.alfred.camx.guidance.PoseCoach
+import com.alfred.camx.guidance.PoseLibrary
+import com.alfred.camx.guidance.PoseProgress
+import com.alfred.camx.guidance.PoseSuggester
 import com.alfred.camx.guidance.Scene
 import com.alfred.camx.guidance.TiltMeter
 import com.alfred.camx.stamp.StampedCopy
@@ -63,6 +69,9 @@ data class CameraUiState(
     @get:StringRes val error: Int? = null,
 )
 
+/** @param suggestions ba dáng đang gợi ý, rỗng khi không có người hoặc gợi ý dáng đang tắt. */
+data class PoseChoice(val suggestions: List<ModelPose> = emptyList(), val picked: ModelPose? = null)
+
 /**
  * Những giá trị đổi liên tục (zoom, độ sáng, độ nghiêng…) có StateFlow riêng thay vì nằm trong
  * [CameraUiState], để kéo thanh trượt chỉ dựng lại đúng thanh đó chứ không cả màn hình.
@@ -75,6 +84,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val stampedCopy = StampedCopy(application)
     private val tiltMeter = TiltMeter()
     private val faceFocus = FaceFocus()
+
+    /** Null cho tới khi đọc xong thư viện dáng. */
+    private var suggester: PoseSuggester? = null
+    private val coach = PoseCoach()
     private var guidanceJob: Job? = null
     private var countdownJob: Job? = null
     private var focusTimeoutJob: Job? = null
@@ -113,6 +126,22 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     /** Tiến độ tự chụp, 0..1. */
     private val _autoProgress = MutableStateFlow(0f)
     val autoProgress: StateFlow<Float> = _autoProgress.asStateFlow()
+
+    private val _poseChoice = MutableStateFlow(PoseChoice())
+    val poseChoice: StateFlow<PoseChoice> = _poseChoice.asStateFlow()
+
+    /** Người mẫu đã giống dáng đang chọn tới đâu. Null khi chưa chọn dáng hoặc không thấy đủ người. */
+    private val _poseProgress = MutableStateFlow<PoseProgress?>(null)
+    val poseProgress: StateFlow<PoseProgress?> = _poseProgress.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val library = withContext(Dispatchers.IO) {
+                application.assets.open(PoseLibrary.ASSET).bufferedReader().useLines { PoseLibrary.parse(it) }
+            }
+            suggester = PoseSuggester(library)
+        }
+    }
 
     suspend fun openCamera(owner: LifecycleOwner, requested: Lens) {
         _state.update { it.copy(ready = false, error = null) }
@@ -172,6 +201,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             faceFocus.reset()
             session.releaseFocus()
         }
+        if (!settings.poses) _poseChoice.value = PoseChoice()
         if (settings.saveLocation != before.saveLocation) followLocation()
     }
 
@@ -234,6 +264,24 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _focus.value = FocusMark(target.x, target.y, locked = false)
         session.focusAt(target.x, target.y)
         applyExposure(_exposure.value + BRIGHTEN_EV)
+    }
+
+    /** Null là bỏ chọn. */
+    fun pickPose(pose: ModelPose?) {
+        _poseProgress.value = null
+        _poseChoice.update { it.copy(picked = pose) }
+    }
+
+    fun nextPoses() {
+        suggester?.next()
+    }
+
+    /** Cập nhật gợi ý và câu nhắc dáng theo người đang đứng trong khung. */
+    private fun followPose(figure: Figure?, now: Long) {
+        if (!_state.value.settings.poses) return
+        val suggestions = suggester?.update(figure, now).orEmpty()
+        _poseChoice.update { it.copy(suggestions = suggestions) }
+        _poseProgress.value = _poseChoice.value.picked?.let { coach.update(figure, it, now) }
     }
 
     /** Nút chụp: chụp ngay, bắt đầu hẹn giờ, hoặc dừng hẹn giờ đang chạy. */
@@ -329,10 +377,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     Scene(person, tiltMeter.degrees, frame?.brightness, frontCamera = state.lens == Lens.FRONT),
                     now,
                 )
+                followPose(person?.figure()?.figure, now)
                 face = person?.head?.let { faceOnPreview(it, frame, mirrored = state.lens == Lens.FRONT) }
                 if (state.ready) followFace(now)
                 if (state.ready && state.autoShutter && !state.capturing && state.countdown == 0) {
-                    val progress = autoShutter.update(_guidance.value == Guidance.Good, now)
+                    // Đã chọn dáng thì phải đúng cả dáng mới tự chụp.
+                    val posed = _poseChoice.value.picked == null || _poseProgress.value?.matched == true
+                    val progress = autoShutter.update(_guidance.value == Guidance.Good && posed, now)
                     _autoProgress.value = if (progress < 1f) progress else 0f
                     if (progress == 1f) takePhoto()
                 }

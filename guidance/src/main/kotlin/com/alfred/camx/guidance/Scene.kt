@@ -70,6 +70,48 @@ class Person(private val landmarks: List<PoseLandmark>, private val aspectRatio:
         null
     }
 
+    /** Dáng người để so với dáng mẫu. Null khi không thấy hông, vì hông là gốc để tính mọi khớp khác. */
+    fun figure(): SeenFigure? {
+        if (!sees(HIPS.first, HIPS.second)) return null
+        fun at(joint: Int) = Vec(x(joint) * aspectRatio, y(joint))
+        val origin = middle(at(HIPS.first), at(HIPS.second))
+        val shoulders = middle(at(SHOULDERS.first), at(SHOULDERS.second))
+        val unit = (shoulders - origin).length
+        // Cúi gập về phía máy thì thân ngắn lại, chia cho nó sẽ ra số vô nghĩa.
+        if (unit < 0.02f) return null
+        fun local(joint: Int) = (at(joint) - origin) * (1 / unit)
+        val nose = local(PoseJoint.NOSE)
+        val figure = Figure(
+            left = SideJoints(
+                shoulder = local(PoseJoint.LEFT_SHOULDER),
+                elbow = local(PoseJoint.LEFT_ELBOW),
+                wrist = local(PoseJoint.LEFT_WRIST),
+                hip = local(PoseJoint.LEFT_HIP),
+                knee = local(PoseJoint.LEFT_KNEE),
+                ankle = local(PoseJoint.LEFT_ANKLE),
+            ),
+            right = SideJoints(
+                shoulder = local(PoseJoint.RIGHT_SHOULDER),
+                elbow = local(PoseJoint.RIGHT_ELBOW),
+                wrist = local(PoseJoint.RIGHT_WRIST),
+                hip = local(PoseJoint.RIGHT_HIP),
+                knee = local(PoseJoint.RIGHT_KNEE),
+                ankle = local(PoseJoint.RIGHT_ANKLE),
+            ),
+            face = middle(middle(local(EARS.first), local(EARS.second)), nose),
+            facing = nose.x - ((shoulders - origin) * (1 / unit)).x,
+            parts = buildSet {
+                add(BodyPart.TORSO)
+                if (head != null) add(BodyPart.HEAD)
+                if (sees(PoseJoint.LEFT_ELBOW, PoseJoint.LEFT_WRIST)) add(BodyPart.LEFT_ARM)
+                if (sees(PoseJoint.RIGHT_ELBOW, PoseJoint.RIGHT_WRIST)) add(BodyPart.RIGHT_ARM)
+                if (sees(PoseJoint.LEFT_KNEE, PoseJoint.LEFT_ANKLE)) add(BodyPart.LEFT_LEG)
+                if (sees(PoseJoint.RIGHT_KNEE, PoseJoint.RIGHT_ANKLE)) add(BodyPart.RIGHT_LEG)
+            },
+        )
+        return SeenFigure(figure, origin, unit)
+    }
+
     /** Trong hình chữ nhật bao quanh các khớp nhìn thấy được, nới thêm [margin]. */
     fun covers(x: Float, y: Float, margin: Float): Boolean {
         val seen = landmarks.filter { it.visibility >= MIN_VISIBILITY }

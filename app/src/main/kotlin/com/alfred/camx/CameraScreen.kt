@@ -10,11 +10,13 @@ import androidx.camera.compose.CameraXViewfinder
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -35,7 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.camera.Lens
 import com.alfred.camx.editor.EditorActivity
+import com.alfred.camx.guidance.GROUP_SIZE
+import com.alfred.camx.pose.PoseGhost
+import com.alfred.camx.pose.PosePicker
+import com.alfred.camx.pose.PoseToggle
 
 private val TOP_BAR_HEIGHT = 56.dp
 private val CAPTURE_BAR_HEIGHT = 120.dp
@@ -88,14 +96,24 @@ fun CameraScreen(viewModel: CameraViewModel) {
                 }
             }
             if (zoomBelow) {
-                Box(Modifier.height(ZOOM_ROW_HEIGHT), contentAlignment = Alignment.BottomCenter) {
-                    if (state.ready) ZoomButtons(viewModel, state.zoomRange, state.quarterTurn, onFrame = false)
+                Box(Modifier.fillMaxWidth().height(ZOOM_ROW_HEIGHT), contentAlignment = Alignment.BottomCenter) {
+                    if (state.ready) {
+                        ZoomButtons(viewModel, state.zoomRange, state.quarterTurn, onFrame = false)
+                        PoseToggle(
+                            enabled = state.settings.poses,
+                            onFrame = false,
+                            onChange = { on -> viewModel.updateSettings { it.copy(poses = on) } },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 3.dp),
+                        )
+                    }
                 }
             }
             GuidanceStrip(viewModel, state, Modifier.weight(1f))
             CaptureBar(
                 state = state,
                 autoProgress = viewModel.autoProgress,
+                poseChoice = viewModel.poseChoice,
+                poseProgress = viewModel.poseProgress,
                 onShutter = viewModel::onShutter,
                 onSwitchLens = viewModel::switchLens,
                 onEditPhoto = {
@@ -126,6 +144,7 @@ private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, zoomIns
             ThirdsGrid(Modifier.fillMaxSize())
             LevelLine(viewModel.tilt, state.quarterTurn, Modifier.fillMaxSize())
         }
+        PickedPose(viewModel, state, Modifier.fillMaxSize())
         if (state.settings.measurements) {
             SkeletonOverlay(
                 pose = viewModel.pose,
@@ -149,7 +168,50 @@ private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, zoomIns
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
             )
         }
+        if (state.ready) PoseColumn(viewModel, state, showToggle = zoomInside, Modifier.fillMaxSize())
         ShutterBlink(state.shots, Modifier.fillMaxSize())
+    }
+}
+
+/** Bóng của dáng đã chọn, và rung nhẹ một cái khi người mẫu vừa khớp dáng. */
+@Composable
+private fun PickedPose(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifier) {
+    val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
+    val picked = choice.picked ?: return
+    val progress by viewModel.poseProgress.collectAsStateWithLifecycle()
+    val matched = progress?.matched == true
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(matched) { if (matched) haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    PoseGhost(picked, viewModel.pose, viewModel.poseProgress, mirrored = state.lens == Lens.FRONT, modifier)
+}
+
+/** Gợi ý dáng ở góc trên bên phải, chỗ ít khi che người. Khung thấp thì bớt một dáng cho vừa. */
+@Composable
+private fun PoseColumn(viewModel: CameraViewModel, state: CameraUiState, showToggle: Boolean, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val count = if (maxHeight < 400.dp) GROUP_SIZE - 1 else GROUP_SIZE
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (showToggle) {
+                PoseToggle(
+                    enabled = state.settings.poses,
+                    onFrame = true,
+                    onChange = { on -> viewModel.updateSettings { it.copy(poses = on) } },
+                )
+            }
+            val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
+            PosePicker(
+                choice = choice,
+                count = count,
+                mirrored = state.lens == Lens.FRONT,
+                quarterTurn = state.quarterTurn,
+                onPick = viewModel::pickPose,
+                onMore = viewModel::nextPoses,
+            )
+        }
     }
 }
 

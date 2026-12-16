@@ -3,8 +3,8 @@
 App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem, kèm chỉnh sửa ảnh. Xử lý hoàn toàn trên máy,
 không cần mạng.
 
-**Đang ở giai đoạn 4:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; nhận diện khung xương; gợi ý bố
-cục bằng một câu; chỉnh ảnh với 40 bộ lọc và dấu CamX. Chưa có gợi ý dáng.
+**Đang ở giai đoạn 5:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; gợi ý bố cục và gợi ý dáng với 80
+dáng mẫu; chỉnh ảnh với 40 bộ lọc và dấu CamX.
 Lộ trình đầy đủ: [docs/plan.md](docs/plan.md).
 
 ## Cần cài
@@ -49,10 +49,12 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 | --- | --- |
 | `app/` | Giao diện Compose, màu chủ đề, ngôn ngữ, xin quyền, trạng thái màn hình |
 | `app/…/editor` | Màn hình chỉnh ảnh: các bước hoàn tác, cắt, bộ lọc tự tạo, ghép ảnh |
+| `app/…/pose` | Chọn dáng, vẽ bóng dáng, câu nhắc |
 | `app/…/stamp` | Dấu CamX: nội dung, kiểu dáng, cách vẽ |
 | `camera/` | CameraX: preview, phân tích, lấy nét, ánh sáng, zoom, chụp, lưu ảnh |
 | `analysis/` | Nhận diện khung xương bằng MediaPipe, giữ nhịp, đo độ trễ |
-| `guidance/` | Luật bố cục, chọn gợi ý để hiện, đo độ nghiêng. Không gọi API Android |
+| `guidance/` | Luật bố cục, so khớp dáng, chọn gợi ý để hiện, đo độ nghiêng. Không gọi API Android |
+| `guidance/src/main/assets/poses.csv` | 80 dáng mẫu, tạo bằng `tools/pose-pipeline` |
 | `imaging/` | Cầu nối Kotlin tới lõi hậu kỳ |
 | `rust/crates/imaging-core` | Thuật toán xử lý ảnh, không phụ thuộc Android |
 | `rust/crates/imaging-jni` | Lớp JNI mỏng, đọc thẳng vùng nhớ của Bitmap |
@@ -69,4 +71,4 @@ Phông chữ Be Vietnam Pro và Patrick Hand dùng giấy phép SIL Open Font 1.
 Model nhận diện dáng (MediaPipe Pose Landmarker lite, Google, giấy phép Apache 2.0) được Gradle tải về lúc build và
 kiểm tra mã SHA-256.
 
-Module `poses` trong plan sẽ được thêm ở giai đoạn 5.
+Module `poses` trong plan được gộp vào `guidance`, vì dữ liệu dáng chỉ là một file nhỏ.

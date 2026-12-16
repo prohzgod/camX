@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alfred.camx.guidance.PoseProgress
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +59,8 @@ private const val THUMBNAIL_PIXELS = 256
 fun CaptureBar(
     state: CameraUiState,
     autoProgress: StateFlow<Float>,
+    poseChoice: StateFlow<PoseChoice>,
+    poseProgress: StateFlow<PoseProgress?>,
     onShutter: () -> Unit,
     onSwitchLens: () -> Unit,
     /** Mở màn hình chỉnh với ảnh vừa chụp, hoặc để người dùng chọn ảnh nếu chưa chụp tấm nào. */
@@ -77,7 +80,13 @@ fun CaptureBar(
                 RoundButton(R.drawable.ic_photo, R.string.edit_photo, onEditPhoto)
             }
         }
-        ShutterButton(state, autoProgress, onShutter)
+        Box(contentAlignment = Alignment.Center) {
+            val choice by poseChoice.collectAsStateWithLifecycle()
+            if (state.autoShutter || choice.picked != null) {
+                ShutterRing(autoProgress, poseProgress, Modifier.size(104.dp))
+            }
+            ShutterButton(state, onShutter)
+        }
         Box(Modifier.size(56.dp)) {
             if (state.lenses.size > 1) {
                 RoundButton(
@@ -119,51 +128,50 @@ private fun RoundButton(
 }
 
 @Composable
-private fun ShutterButton(state: CameraUiState, autoProgress: StateFlow<Float>, onClick: () -> Unit) {
+private fun ShutterButton(state: CameraUiState, onClick: () -> Unit) {
     val enabled = state.ready && !state.capturing
     val theme = LocalAppTheme.current
     val counting = state.countdown > 0
     val label = stringResource(if (counting) R.string.cancel_timer else R.string.take_photo)
-    Box(contentAlignment = Alignment.Center) {
-        if (state.autoShutter) AutoShutterRing(autoProgress, Modifier.size(104.dp))
-        Box(
-            modifier = Modifier
-                .size(88.dp)
-                .alpha(if (enabled) 1f else 0.4f)
-                .clip(CircleShape)
-                .graphicsLayer()
-                .drawBehind { drawShutter(theme, plain = counting) }
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (counting) {
-                Text(
-                    text = state.countdown.toString(),
-                    color = theme.onShutter,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.upright(state.quarterTurn),
-                )
-            }
+    Box(
+        modifier = Modifier
+            .size(88.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(CircleShape)
+            .graphicsLayer()
+            .drawBehind { drawShutter(theme, plain = counting) }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (counting) {
+            Text(
+                text = state.countdown.toString(),
+                color = theme.onShutter,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.upright(state.quarterTurn),
+            )
         }
     }
 }
 
-/** Vòng tiến độ tự chụp. Chỉ đọc tiến độ lúc vẽ. */
+/** Vòng quanh nút chụp: mức khớp dáng, rồi tới tiến độ tự chụp. Chỉ đọc tiến độ lúc vẽ. */
 @Composable
-private fun AutoShutterRing(autoProgress: StateFlow<Float>, modifier: Modifier) {
-    val progress by autoProgress.collectAsStateWithLifecycle()
+private fun ShutterRing(autoProgress: StateFlow<Float>, poseProgress: StateFlow<PoseProgress?>, modifier: Modifier) {
+    val auto by autoProgress.collectAsStateWithLifecycle()
+    val pose by poseProgress.collectAsStateWithLifecycle()
     val theme = LocalAppTheme.current
     Canvas(modifier.graphicsLayer().padding(3.dp)) {
+        fun arc(color: Color, part: Float) {
+            if (part > 0f) {
+                drawArc(color, -90f, 360 * part, useCenter = false, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
         drawCircle(theme.chip, style = Stroke(4.dp.toPx()), radius = size.minDimension / 2)
-        drawArc(
-            color = theme.good,
-            startAngle = -90f,
-            sweepAngle = 360 * progress,
-            useCenter = false,
-            style = Stroke(5.dp.toPx(), cap = StrokeCap.Round),
-        )
+        // Đang đếm để tự chụp thì chỉ hiện phần đếm, vì lúc đó dáng đã khớp rồi.
+        if (auto == 0f) pose?.let { arc(if (it.matched) theme.good else theme.accent, it.match) }
+        arc(theme.good, auto)
     }
 }
 

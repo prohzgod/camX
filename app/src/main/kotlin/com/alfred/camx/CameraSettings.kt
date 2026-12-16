@@ -12,6 +12,8 @@ data class CameraSettings(
     val grid: Boolean = true,
     val autoFace: Boolean = true,
     val volumeShutter: Boolean = true,
+    /** Hiện gợi ý dáng ở mép khung hình. */
+    val poses: Boolean = true,
     /** Ghi tọa độ vào ảnh. Mặc định tắt: ảnh gửi đi dễ lộ chỗ ở. */
     val saveLocation: Boolean = false,
     /** Lưu thêm một bản có dấu CamX mỗi khi chụp. */
@@ -33,6 +35,7 @@ class CameraSettingsStore(context: Context) {
             grid = preferences.getBoolean(GRID, defaults.grid),
             autoFace = preferences.getBoolean(AUTO_FACE, defaults.autoFace),
             volumeShutter = preferences.getBoolean(VOLUME_SHUTTER, defaults.volumeShutter),
+            poses = preferences.getBoolean(POSES, defaults.poses),
             saveLocation = preferences.getBoolean(SAVE_LOCATION, defaults.saveLocation),
             stampOnCapture = preferences.getBoolean(STAMP_ON_CAPTURE, defaults.stampOnCapture),
             measurements = preferences.getBoolean(MEASUREMENTS, defaults.measurements),
@@ -46,6 +49,7 @@ class CameraSettingsStore(context: Context) {
         putBoolean(GRID, settings.grid)
         putBoolean(AUTO_FACE, settings.autoFace)
         putBoolean(VOLUME_SHUTTER, settings.volumeShutter)
+        putBoolean(POSES, settings.poses)
         putBoolean(SAVE_LOCATION, settings.saveLocation)
         putBoolean(STAMP_ON_CAPTURE, settings.stampOnCapture)
         putBoolean(MEASUREMENTS, settings.measurements)
@@ -58,6 +62,7 @@ class CameraSettingsStore(context: Context) {
         const val GRID = "grid"
         const val AUTO_FACE = "auto_face"
         const val VOLUME_SHUTTER = "volume_shutter"
+        const val POSES = "poses"
         const val SAVE_LOCATION = "save_location"
         const val STAMP_ON_CAPTURE = "stamp_on_capture"
         const val MEASUREMENTS = "measurements"
