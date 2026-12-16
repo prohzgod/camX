@@ -22,7 +22,7 @@ val AppTheme.onShutter: Color
     }
 
 /**
- * Vẽ nút chụp của từng chủ đề trên lưới 96 đơn vị. Không có gì chuyển động, nên mỗi nút chỉ vẽ một lần.
+ * Vẽ nút chụp của từng chủ đề trên lưới 96 đơn vị. Đặt trong lớp vẽ riêng để không phải vẽ lại theo khung xương.
  *
  * @param plain bỏ chi tiết ở tâm nút để nhường chỗ cho số đếm ngược.
  */

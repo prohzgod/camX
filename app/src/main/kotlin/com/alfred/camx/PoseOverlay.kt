@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,7 @@ fun SkeletonOverlay(
 ) {
     val frame by pose.collectAsStateWithLifecycle()
     val lastDrawn = remember { arrayOfNulls<PoseFrame>(1) }
-    Canvas(modifier.clipToBounds()) {
+    Canvas(modifier.graphicsLayer().clipToBounds()) {
         // Chỉ đọc state trong lúc vẽ, nên mỗi khung hình mới chỉ vẽ lại chứ không dựng lại giao diện.
         val current = frame ?: return@Canvas
         drawSkeleton(current, mirrored)

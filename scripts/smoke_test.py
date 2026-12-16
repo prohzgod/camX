@@ -6,6 +6,7 @@ Cách dùng: smoke_test.py app.apk screenshot.png
 """
 
 import re
+import statistics
 import subprocess
 import sys
 import time
@@ -41,12 +42,23 @@ def find_enabled(label: str) -> tuple[int, int] | None:
     return None
 
 
-def find_analysis_rate() -> str | None:
-    """Dòng nhịp phân tích, ví dụ "CPU · 9 fps", khi đã có khung hình được xử lý."""
+def find_analysis_rate() -> int | None:
+    """Số khung hình phân tích mỗi giây, khi đã có khung hình được xử lý."""
     for node in screen_nodes():
-        if match := re.match(r"(GPU|CPU) · (\d+) fps.*", node.get("text", "")):
-            return match[0] if int(match[2]) > 0 else None
+        if match := re.match(r"(GPU|CPU) · (\d+) fps", node.get("text", "")):
+            return int(match[2]) or None
     return None
+
+
+def measure_analysis_rate() -> str:
+    """Trung vị của nhiều lần đọc, vì máy ảo dao động mạnh và mấy giây đầu còn bận mở giao diện."""
+    wait_for("nhịp phân tích", find_analysis_rate)
+    time.sleep(10)
+    rates = []
+    for _ in range(9):
+        time.sleep(2)
+        rates.append(wait_for("nhịp phân tích", find_analysis_rate))
+    return f"{statistics.median(rates)} fps ({min(rates)}–{max(rates)})"
 
 
 def center(node: ET.Element) -> tuple[int, int]:
@@ -87,7 +99,7 @@ def main(apk: str, screenshot: Path) -> int:
         tap(wait_for_button("Quick settings"))
         tap(wait_for("công tắc số đo", lambda: find_text("Skeleton and measurements")))
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
-        print(f"::notice::Nhận diện dáng trên máy ảo: {wait_for('nhịp phân tích', find_analysis_rate)}")
+        print(f"::notice::Nhận diện dáng trên máy ảo: {measure_analysis_rate()}")
 
         # Trọng lực khi máy xoay 8 độ ngược chiều kim đồng hồ, tức là nghiêng trái.
         adb("emu", "sensor", "set", "acceleration", "1.365:9.715:0")

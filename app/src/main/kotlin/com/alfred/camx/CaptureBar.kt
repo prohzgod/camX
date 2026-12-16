@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -104,6 +105,7 @@ private fun ShutterButton(state: CameraUiState, autoProgress: StateFlow<Float>, 
                 .size(88.dp)
                 .alpha(if (enabled) 1f else 0.4f)
                 .clip(CircleShape)
+                .graphicsLayer()
                 .drawBehind { drawShutter(theme, plain = counting) }
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label },
@@ -127,7 +129,7 @@ private fun ShutterButton(state: CameraUiState, autoProgress: StateFlow<Float>, 
 private fun AutoShutterRing(autoProgress: StateFlow<Float>, modifier: Modifier) {
     val progress by autoProgress.collectAsStateWithLifecycle()
     val theme = LocalAppTheme.current
-    Canvas(modifier.padding(3.dp)) {
+    Canvas(modifier.graphicsLayer().padding(3.dp)) {
         drawCircle(theme.chip, style = Stroke(4.dp.toPx()), radius = size.minDimension / 2)
         drawArc(
             color = theme.good,

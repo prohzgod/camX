@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
@@ -31,12 +32,12 @@ fun ThirdsGrid(modifier: Modifier = Modifier) {
     }
 }
 
-/** Đường chân trời thật ở giữa khung: nằm ngang và đổi màu khi máy thẳng. */
+/** Đường chân trời thật ở giữa khung: nằm ngang và đổi màu khi máy thẳng. Có lớp vẽ riêng vì nó đổi liên tục. */
 @Composable
 fun LevelLine(tilt: StateFlow<Float?>, quarterTurn: Int, modifier: Modifier = Modifier) {
     val degrees by tilt.collectAsStateWithLifecycle()
     val accent = LocalAppTheme.current.frameAccent
-    Canvas(modifier) {
+    Canvas(modifier.graphicsLayer()) {
         val current = degrees ?: return@Canvas
         val half = 45.dp.toPx()
         val color = if (abs(current) < LEVEL_TOLERANCE_DEGREES) FrameColors.Good else accent

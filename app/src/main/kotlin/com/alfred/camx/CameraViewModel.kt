@@ -24,6 +24,7 @@ import com.alfred.camx.guidance.GuidanceEngine
 import com.alfred.camx.guidance.Person
 import com.alfred.camx.guidance.Scene
 import com.alfred.camx.guidance.TiltMeter
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -321,7 +322,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onGravity(x: Float, y: Float, z: Float) {
         tiltMeter.add(x, y, z)
-        _tilt.value = tiltMeter.degrees
+        // Cảm biến luôn rung nhẹ. Làm tròn để màn hình không vẽ lại khi mắt không thấy khác.
+        _tilt.value = tiltMeter.degrees?.let { (it * 5).roundToInt() / 5f }
     }
 
     fun onDeviceOrientation(degrees: Int) {
