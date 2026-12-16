@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,7 +27,6 @@ import com.alfred.camx.analysis.PoseJoint
 import com.alfred.camx.analysis.rotated
 import kotlinx.coroutines.flow.StateFlow
 
-private val BoneColor = Color(0xFFF4B942)
 private val OutlineColor = Color.Black.copy(alpha = 0.55f)
 
 /** Khớp mờ hơn mức này thường là model đoán, vẽ ra sẽ nhảy lung tung. */
@@ -71,7 +67,7 @@ private fun DrawScope.drawSkeleton(frame: PoseFrame, mirrored: Boolean) {
         start to end
     }
     // Viền tối vẽ trước để khung xương vẫn rõ trên nền sáng.
-    for ((color, width) in listOf(OutlineColor to 7.dp, BoneColor to 4.dp)) {
+    for ((color, width) in listOf(OutlineColor to 7.dp, Palette.Accent to 4.dp)) {
         for ((start, end) in bones) drawLine(color, start, end, width.toPx(), StrokeCap.Round)
         points[PoseJoint.NOSE]?.let { drawCircle(color, radius = width.toPx(), center = it) }
     }
@@ -125,14 +121,3 @@ private fun statusLines(status: AnalysisStatus): List<String> = when (status) {
 @Composable
 private fun isDebugBuild(): Boolean =
     LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-
-@Composable
-fun SkeletonToggle(checked: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    IconToggleButton(checked = checked, onCheckedChange = { onToggle() }, modifier = modifier.padding(4.dp)) {
-        Icon(
-            painter = painterResource(R.drawable.ic_skeleton),
-            contentDescription = stringResource(R.string.skeleton),
-            tint = if (checked) BoneColor else Color.White,
-        )
-    }
-}

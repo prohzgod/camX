@@ -11,9 +11,14 @@ import androidx.lifecycle.viewModelScope
 import com.alfred.camx.analysis.AnalysisStatus
 import com.alfred.camx.analysis.PoseAnalyzer
 import com.alfred.camx.analysis.PoseFrame
+import com.alfred.camx.analysis.PoseLandmark
+import com.alfred.camx.analysis.rotated
 import com.alfred.camx.camera.CameraSession
 import com.alfred.camx.camera.Lens
 import com.alfred.camx.camera.quarterTurn
+import com.alfred.camx.guidance.AutoShutter
+import com.alfred.camx.guidance.Face
+import com.alfred.camx.guidance.FaceFocus
 import com.alfred.camx.guidance.Guidance
 import com.alfred.camx.guidance.GuidanceEngine
 import com.alfred.camx.guidance.Person
@@ -28,25 +33,48 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Điểm người dùng chọn để lấy nét, tọa độ 0..1 trên preview. */
+data class FocusMark(val x: Float, val y: Float, val locked: Boolean)
+
 data class CameraUiState(
+    val settings: CameraSettings = CameraSettings(),
     val lens: Lens = Lens.BACK,
     val lenses: List<Lens> = emptyList(),
     val ready: Boolean = false,
     val capturing: Boolean = false,
-    val skeletonOn: Boolean = true,
+    val hasFlash: Boolean = false,
+    val zoomRange: ClosedFloatingPointRange<Float> = 1f..1f,
+    val exposureRange: ClosedFloatingPointRange<Float> = 0f..0f,
+    val timerSeconds: Int = 0,
+    val autoShutter: Boolean = false,
+    /** Số giây còn lại của hẹn giờ, 0 khi không đếm. */
+    val countdown: Int = 0,
+    /** Tăng mỗi khi cảm biến bắt đầu phơi sáng, để màn hình nháy một nhịp. */
+    val shots: Int = 0,
     /** Hướng cầm máy theo chiều kim đồng hồ: 0, 90, 180 hoặc 270. */
     val quarterTurn: Int = 0,
     val lastPhoto: Uri? = null,
     @get:StringRes val error: Int? = null,
 )
 
+/**
+ * Những giá trị đổi liên tục (zoom, độ sáng, độ nghiêng…) có StateFlow riêng thay vì nằm trong
+ * [CameraUiState], để kéo thanh trượt chỉ dựng lại đúng thanh đó chứ không cả màn hình.
+ */
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
+    private val settingsStore = CameraSettingsStore(application)
     private val analyzer = PoseAnalyzer(application)
     private val session = CameraSession(application, analyzer.executor, analyzer)
     private val tiltMeter = TiltMeter()
+    private val faceFocus = FaceFocus()
     private var guidanceJob: Job? = null
+    private var countdownJob: Job? = null
+    private var focusTimeoutJob: Job? = null
 
-    private val _state = MutableStateFlow(CameraUiState())
+    /** Mặt trong khung hình gần nhất, theo tọa độ preview. */
+    private var face: Face? = null
+
+    private val _state = MutableStateFlow(CameraUiState(settings = settingsStore.load()))
     val state: StateFlow<CameraUiState> = _state.asStateFlow()
     val surfaceRequest: StateFlow<SurfaceRequest?> = session.surfaceRequest
     val pose: StateFlow<PoseFrame?> = analyzer.pose
@@ -55,8 +83,25 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val _guidance = MutableStateFlow<Guidance>(Guidance.None)
     val guidance: StateFlow<Guidance> = _guidance.asStateFlow()
 
+    private val _focus = MutableStateFlow<FocusMark?>(null)
+    val focus: StateFlow<FocusMark?> = _focus.asStateFlow()
+
+    private val _exposure = MutableStateFlow(0f)
+    val exposure: StateFlow<Float> = _exposure.asStateFlow()
+
+    private val _zoom = MutableStateFlow(1f)
+    val zoom: StateFlow<Float> = _zoom.asStateFlow()
+
+    private val _tilt = MutableStateFlow<Float?>(null)
+    val tilt: StateFlow<Float?> = _tilt.asStateFlow()
+
+    /** Tiến độ tự chụp, 0..1. */
+    private val _autoProgress = MutableStateFlow(0f)
+    val autoProgress: StateFlow<Float> = _autoProgress.asStateFlow()
+
     suspend fun openCamera(owner: LifecycleOwner, requested: Lens) {
         _state.update { it.copy(ready = false, error = null) }
+        resetControls()
         try {
             val lenses = session.availableLenses()
             val lens = requested.takeIf { it in lenses } ?: lenses.firstOrNull()
@@ -64,8 +109,19 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 _state.update { it.copy(error = R.string.error_no_camera) }
                 return
             }
-            analyzer.start(previewRotationDegrees = session.bind(owner, lens))
-            _state.update { it.copy(lens = lens, lenses = lenses, ready = true) }
+            val camera = session.bind(owner, lens)
+            analyzer.start(camera.previewRotationDegrees)
+            session.setFlash(_state.value.settings.flash)
+            _state.update {
+                it.copy(
+                    lens = lens,
+                    lenses = lenses,
+                    ready = true,
+                    hasFlash = camera.hasFlash,
+                    zoomRange = camera.zoomRange,
+                    exposureRange = camera.exposureRange,
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -74,54 +130,128 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** CameraX đưa zoom, lấy nét và độ sáng về mặc định mỗi khi đóng camera, nên giao diện cũng vậy. */
+    private fun resetControls() {
+        focusTimeoutJob?.cancel()
+        cancelCountdown()
+        faceFocus.reset()
+        face = null
+        _focus.value = null
+        _exposure.value = 0f
+        _zoom.value = 1f
+    }
+
     fun switchLens() {
         _state.update { current ->
             current.copy(lens = current.lenses.firstOrNull { it != current.lens } ?: current.lens)
         }
     }
 
-    /** Ẩn hoặc hiện khung xương và bảng số đo. Gợi ý bố cục vẫn chạy. */
-    fun toggleSkeleton() = _state.update { it.copy(skeletonOn = !it.skeletonOn) }
-
-    /** Gọi khi màn hình camera hiện ra, đi cùng [stopGuidance]. */
-    fun startGuidance() {
-        guidanceJob?.cancel()
-        guidanceJob = viewModelScope.launch {
-            val engine = GuidanceEngine()
-            while (true) {
-                val now = System.nanoTime()
-                _guidance.value = engine.update(currentScene(now), now)
-                delay(GUIDANCE_INTERVAL_MILLIS)
-            }
+    fun updateSettings(change: (CameraSettings) -> CameraSettings) {
+        val settings = change(_state.value.settings)
+        _state.update { it.copy(settings = settings) }
+        settingsStore.save(settings)
+        session.setFlash(settings.flash)
+        if (!settings.autoFace && _focus.value == null) {
+            faceFocus.reset()
+            session.releaseFocus()
         }
     }
 
-    fun stopGuidance() {
-        guidanceJob?.cancel()
-        _guidance.value = Guidance.None
+    fun setTimer(seconds: Int) {
+        cancelCountdown()
+        _state.update { it.copy(timerSeconds = seconds) }
     }
 
-    private fun currentScene(nowNanos: Long): Scene {
-        // Camera vừa dừng hoặc model bị kẹt thì khung xương cuối không còn đúng nữa.
-        val frame = analyzer.pose.value?.takeIf { nowNanos - it.capturedAtNanos < STALE_AFTER_NANOS }
-        return Scene(
-            person = frame?.let { Person.from(it.landmarks, it.aspectRatio) },
-            tiltDegrees = tiltMeter.degrees,
-            brightness = frame?.brightness,
-            frontCamera = _state.value.lens == Lens.FRONT,
-        )
+    fun setAutoShutter(enabled: Boolean) {
+        _autoProgress.value = 0f
+        _state.update { it.copy(autoShutter = enabled) }
     }
 
-    fun onGravity(x: Float, y: Float, z: Float) = tiltMeter.add(x, y, z)
+    fun zoomTo(ratio: Float) {
+        val allowed = ratio.coerceIn(_state.value.zoomRange)
+        _zoom.value = allowed
+        session.setZoom(allowed)
+    }
 
-    fun onPoseDrawn(frame: PoseFrame) = analyzer.onDrawn(frame)
+    fun focusAt(x: Float, y: Float, locked: Boolean) {
+        if (!_state.value.ready) return
+        faceFocus.reset()
+        _focus.value = FocusMark(x, y, locked)
+        setExposure(0f)
+        session.focusAt(x, y)
+    }
 
-    fun takePhoto() {
+    fun clearFocus() {
+        focusTimeoutJob?.cancel()
+        _focus.value = null
+        applyExposure(0f)
+        session.releaseFocus()
+    }
+
+    fun setExposure(ev: Float) {
+        applyExposure(ev)
+        scheduleFocusTimeout()
+    }
+
+    private fun applyExposure(ev: Float) {
+        val allowed = ev.coerceIn(_state.value.exposureRange)
+        _exposure.value = allowed
+        session.setExposure(allowed)
+    }
+
+    /** Điểm lấy nét tự mất sau vài giây, trừ khi người dùng khóa nó hoặc đã chỉnh sáng theo ý mình. */
+    private fun scheduleFocusTimeout() {
+        focusTimeoutJob?.cancel()
+        focusTimeoutJob = viewModelScope.launch {
+            delay(FOCUS_TIMEOUT_MILLIS)
+            if (_focus.value?.locked == false && _exposure.value == 0f) clearFocus()
+        }
+    }
+
+    /** Sửa ngược sáng: đo sáng vào mặt rồi tăng thêm một nấc, vì chỉ đo thôi thường chưa đủ. */
+    fun brightenFace() {
+        val target = face ?: return
+        faceFocus.reset()
+        focusTimeoutJob?.cancel()
+        _focus.value = FocusMark(target.x, target.y, locked = false)
+        session.focusAt(target.x, target.y)
+        applyExposure(_exposure.value + BRIGHTEN_EV)
+    }
+
+    /** Nút chụp: chụp ngay, bắt đầu hẹn giờ, hoặc dừng hẹn giờ đang chạy. */
+    fun onShutter() {
+        val current = _state.value
+        when {
+            !current.ready || current.capturing -> Unit
+            current.countdown > 0 -> cancelCountdown()
+            current.timerSeconds > 0 -> startCountdown(current.timerSeconds)
+            else -> takePhoto()
+        }
+    }
+
+    private fun startCountdown(seconds: Int) {
+        countdownJob = viewModelScope.launch {
+            for (left in seconds downTo 1) {
+                _state.update { it.copy(countdown = left) }
+                delay(1000)
+            }
+            _state.update { it.copy(countdown = 0) }
+            takePhoto()
+        }
+    }
+
+    private fun cancelCountdown() {
+        countdownJob?.cancel()
+        _state.update { it.copy(countdown = 0) }
+    }
+
+    private fun takePhoto() {
         if (!_state.value.ready || _state.value.capturing) return
         _state.update { it.copy(capturing = true, error = null) }
         viewModelScope.launch {
             try {
-                val uri = session.capture()
+                val uri = session.capture(onStarted = { _state.update { it.copy(shots = it.shots + 1) } })
                 _state.update { it.copy(lastPhoto = uri) }
             } catch (e: CancellationException) {
                 throw e
@@ -132,6 +262,66 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 _state.update { it.copy(capturing = false) }
             }
         }
+    }
+
+    /** Gọi khi màn hình camera hiện ra, đi cùng [onScreenStopped]. */
+    fun onScreenStarted() {
+        guidanceJob?.cancel()
+        guidanceJob = viewModelScope.launch {
+            val engine = GuidanceEngine()
+            val autoShutter = AutoShutter()
+            while (true) {
+                val now = System.nanoTime()
+                // Camera vừa dừng hoặc model bị kẹt thì khung xương cuối không còn đúng nữa.
+                val frame = analyzer.pose.value?.takeIf { now - it.capturedAtNanos < STALE_AFTER_NANOS }
+                val person = frame?.let { Person.from(it.landmarks, it.aspectRatio) }
+                val state = _state.value
+                _guidance.value = engine.update(
+                    Scene(person, tiltMeter.degrees, frame?.brightness, frontCamera = state.lens == Lens.FRONT),
+                    now,
+                )
+                face = person?.head?.let { faceOnPreview(it, frame, mirrored = state.lens == Lens.FRONT) }
+                if (state.ready) followFace(now)
+                if (state.ready && state.autoShutter && !state.capturing && state.countdown == 0) {
+                    val progress = autoShutter.update(_guidance.value == Guidance.Good, now)
+                    _autoProgress.value = if (progress < 1f) progress else 0f
+                    if (progress == 1f) takePhoto()
+                }
+                delay(GUIDANCE_INTERVAL_MILLIS)
+            }
+        }
+    }
+
+    fun onScreenStopped() {
+        guidanceJob?.cancel()
+        _guidance.value = Guidance.None
+        _autoProgress.value = 0f
+        resetControls()
+    }
+
+    private fun followFace(now: Long) {
+        if (!_state.value.settings.autoFace || _focus.value != null) return
+        when (val action = faceFocus.update(face, now)) {
+            is FaceFocus.Action.Focus -> session.focusAt(action.face.x, action.face.y)
+            FaceFocus.Action.Release -> session.releaseFocus()
+            null -> Unit
+        }
+    }
+
+    private fun faceOnPreview(head: Person.Head, frame: PoseFrame, mirrored: Boolean): Face {
+        val center = PoseLandmark(head.centerX, head.centerY, 1f).rotated(frame.photoToPreviewDegrees)
+        return Face(
+            x = (if (mirrored) 1 - center.x else center.x).coerceIn(0f, 1f),
+            y = center.y.coerceIn(0f, 1f),
+            size = head.height,
+        )
+    }
+
+    fun onPoseDrawn(frame: PoseFrame) = analyzer.onDrawn(frame)
+
+    fun onGravity(x: Float, y: Float, z: Float) {
+        tiltMeter.add(x, y, z)
+        _tilt.value = tiltMeter.degrees
     }
 
     fun onDeviceOrientation(degrees: Int) {
@@ -148,5 +338,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         const val TAG = "CamX"
         const val GUIDANCE_INTERVAL_MILLIS = 100L
         const val STALE_AFTER_NANOS = 1_000_000_000L
+        const val FOCUS_TIMEOUT_MILLIS = 5_000L
+        const val BRIGHTEN_EV = 1f
     }
 }

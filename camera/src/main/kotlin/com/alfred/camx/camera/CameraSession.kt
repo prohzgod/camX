@@ -7,10 +7,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Size
 import androidx.camera.core.AspectRatio
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraInfo
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.SurfaceRequest
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -25,6 +29,7 @@ import java.util.Locale
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +53,10 @@ class CameraSession(
 
     /** Nơi màn hình lấy khung preview để vẽ. Null khi camera chưa sẵn sàng. */
     val surfaceRequest: StateFlow<SurfaceRequest?> = _surfaceRequest.asStateFlow()
+
+    /** Camera đang mở, chỉ chạm tới trên main thread. */
+    private var camera: Camera? = null
+    private var frontFacing = false
 
     private val resolutionSelector = ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO))
@@ -87,16 +96,66 @@ class CameraSession(
      *
      * CameraX chỉ cho bind trên main thread, nhưng `awaitInstance` có thể trả về ở luồng khác
      * tùy dispatcher của nơi gọi, nên phải chuyển luồng ngay tại đây.
-     *
-     * @return góc xoay theo chiều kim đồng hồ từ ảnh của cảm biến sang preview, khi giao diện khóa dọc.
      */
-    suspend fun bind(owner: LifecycleOwner, lens: Lens): Int {
+    suspend fun bind(owner: LifecycleOwner, lens: Lens): OpenedCamera {
         val provider = ProcessCameraProvider.awaitInstance(context)
         return withContext(Dispatchers.Main.immediate) {
             provider.unbindAll()
-            val camera = provider.bindToLifecycle(owner, lens.selector, preview, imageAnalysis, imageCapture)
-            camera.cameraInfo.sensorRotationDegrees
+            val opened = provider.bindToLifecycle(owner, lens.selector, preview, imageAnalysis, imageCapture)
+            camera = opened
+            frontFacing = lens == Lens.FRONT
+            describe(opened.cameraInfo)
         }
+    }
+
+    private fun describe(info: CameraInfo): OpenedCamera {
+        val zoom = info.zoomState.value
+        val exposure = info.exposureState
+        val step = exposure.exposureCompensationStep.toFloat()
+        val range = exposure.exposureCompensationRange
+        return OpenedCamera(
+            previewRotationDegrees = info.sensorRotationDegrees,
+            zoomRange = (zoom?.minZoomRatio ?: 1f)..(zoom?.maxZoomRatio ?: 1f),
+            exposureRange = if (exposure.isExposureCompensationSupported) range.lower * step..range.upper * step else 0f..0f,
+            hasFlash = info.hasFlashUnit(),
+        )
+    }
+
+    /**
+     * Lấy nét, đo sáng và cân bằng trắng tại một điểm trên preview, tọa độ 0..1.
+     *
+     * Giữ nguyên cho tới khi gọi lại hoặc gọi [releaseFocus]. Phần cứng camera làm hết, nên không tốn
+     * thêm CPU. Máy không hỗ trợ thì bỏ qua.
+     */
+    fun focusAt(previewX: Float, previewY: Float) {
+        val camera = camera ?: return
+        val (x, y) = previewToSensor(previewX, previewY, camera.cameraInfo.sensorRotationDegrees, frontFacing)
+        val point = SurfaceOrientedMeteringPointFactory(1f, 1f, imageAnalysis).createPoint(x, y)
+        val action = FocusMeteringAction.Builder(point).disableAutoCancel().build()
+        if (camera.cameraInfo.isFocusMeteringSupported(action)) camera.cameraControl.startFocusAndMetering(action)
+    }
+
+    /** Trả camera về lấy nét và đo sáng tự động trên cả khung hình. */
+    fun releaseFocus() {
+        camera?.cameraControl?.cancelFocusAndMetering()
+    }
+
+    /** Chỉnh sáng theo EV, làm tròn về nấc gần nhất mà máy có. */
+    fun setExposure(ev: Float) {
+        val camera = camera ?: return
+        val state = camera.cameraInfo.exposureState
+        if (!state.isExposureCompensationSupported) return
+        val index = (ev / state.exposureCompensationStep.toFloat()).roundToInt()
+        camera.cameraControl.setExposureCompensationIndex(state.exposureCompensationRange.clamp(index))
+    }
+
+    /** [ratio] phải nằm trong [OpenedCamera.zoomRange]. */
+    fun setZoom(ratio: Float) {
+        camera?.cameraControl?.setZoomRatio(ratio)
+    }
+
+    fun setFlash(mode: FlashMode) {
+        imageCapture.flashMode = mode.value
     }
 
     /** Cập nhật hướng cầm máy, xem [quarterTurn]. */
@@ -107,8 +166,12 @@ class CameraSession(
         imageAnalysis.targetRotation = rotation
     }
 
-    /** Chụp và lưu ảnh JPEG vào Pictures/CamX. */
-    suspend fun capture(): Uri {
+    /**
+     * Chụp và lưu ảnh JPEG vào Pictures/CamX.
+     *
+     * @param onStarted chạy trên main thread lúc cảm biến bắt đầu phơi sáng, để báo đã chụp.
+     */
+    suspend fun capture(onStarted: () -> Unit): Uri {
         val name = "CamX_" + LocalDateTime.now().format(FILE_NAME_FORMAT)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -126,6 +189,8 @@ class CameraSession(
                 options,
                 ContextCompat.getMainExecutor(context),
                 object : ImageCapture.OnImageSavedCallback {
+                    override fun onCaptureStarted() = onStarted()
+
                     override fun onImageSaved(results: ImageCapture.OutputFileResults) {
                         val uri = results.savedUri
                         if (uri != null) {

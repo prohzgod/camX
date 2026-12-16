@@ -7,6 +7,7 @@ import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import org.junit.Assert.assertEquals
@@ -43,6 +44,26 @@ class CaptureTest {
         val added = savedPhotos() - before.keys
         assertEquals(1, added.size)
         assertTrue("Photo is empty", added.values.single() > 0)
+    }
+
+    @Test
+    fun tappingTheViewfinderFocusesAndZoomKeepsWorking() {
+        val activity = compose.activity
+        val shutter = activity.getString(R.string.take_photo)
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            compose.onAllNodes(hasContentDescription(shutter) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithContentDescription(activity.getString(R.string.viewfinder)).performClick()
+        val ring = hasContentDescription(activity.getString(R.string.clear_focus))
+        compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodes(ring).fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithContentDescription(activity.getString(R.string.zoom_to, "2")).performClick()
+        val viewModel = ViewModelProvider(activity)[CameraViewModel::class.java]
+        compose.waitUntil(TIMEOUT_MILLIS) { viewModel.zoom.value == 2f }
+
+        compose.onNode(ring).performClick()
+        compose.waitUntil(TIMEOUT_MILLIS) { compose.onAllNodes(ring).fetchSemanticsNodes().isEmpty() }
     }
 
     /** Id và dung lượng ảnh do app tạo trong Pictures/CamX. */

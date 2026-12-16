@@ -15,8 +15,8 @@ android {
         applicationId = "com.alfred.camx"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Khớp với các ABI mà lõi Rust được build, để máy 32-bit không cài nhầm bản thiếu thư viện.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

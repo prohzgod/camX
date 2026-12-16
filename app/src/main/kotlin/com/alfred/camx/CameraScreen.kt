@@ -2,34 +2,22 @@ package com.alfred.camx
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.Bitmap
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.net.Uri
-import android.util.Log
-import android.util.Size
 import android.view.OrientationEventListener
 import androidx.camera.compose.CameraXViewfinder
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,115 +25,58 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.alfred.camx.camera.Lens
-import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
-fun CameraScreen(viewModel: CameraViewModel = viewModel()) {
+fun CameraScreen(viewModel: CameraViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val surfaceRequest by viewModel.surfaceRequest.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var attempt by remember { mutableIntStateOf(0) }
+    var settingsOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(lifecycleOwner, state.lens, attempt) {
         viewModel.openCamera(lifecycleOwner, state.lens)
     }
-    LifecycleStartEffect(viewModel) {
-        val listener = object : OrientationEventListener(context) {
-            override fun onOrientationChanged(orientation: Int) = viewModel.onDeviceOrientation(orientation)
-        }
-        val sensors = context.getSystemService(SensorManager::class.java)
-        val gravity = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) =
-                viewModel.onGravity(event.values[0], event.values[1], event.values[2])
-
-            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
-        }
-        // Máy rẻ có thể thiếu cảm biến trọng lực; gia tốc kế cho cùng kết quả khi giữ máy yên.
-        val sensor = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-
-        listener.enable()
-        if (sensor != null) sensors.registerListener(gravity, sensor, SensorManager.SENSOR_DELAY_UI)
-        viewModel.startGuidance()
-        onStopOrDispose {
-            listener.disable()
-            sensors.unregisterListener(gravity)
-            viewModel.stopGuidance()
-        }
-    }
+    DeviceSensors(viewModel)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
             .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            surfaceRequest?.let { request ->
-                Box(Modifier.aspectRatio(3f / 4f)) {
-                    CameraXViewfinder(surfaceRequest = request, modifier = Modifier.fillMaxSize())
-                    if (state.skeletonOn) {
-                        SkeletonOverlay(
-                            pose = viewModel.pose,
-                            mirrored = state.lens == Lens.FRONT,
-                            onDrawn = viewModel::onPoseDrawn,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        AnalysisPanel(viewModel.analysisStatus, Modifier.align(Alignment.TopStart))
-                    }
-                    GuidanceBanner(
-                        guidance = viewModel.guidance,
-                        quarterTurn = state.quarterTurn,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    SkeletonToggle(
-                        checked = state.skeletonOn,
-                        onToggle = viewModel::toggleSkeleton,
-                        modifier = Modifier.align(Alignment.TopEnd),
-                    )
-                }
-            }
+        TopBar(state, viewModel, onOpenSettings = { settingsOpen = true })
+        Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
+            Viewfinder(viewModel, state, Modifier.aspectRatio(3f / 4f).clipToBounds())
             state.error?.let { error ->
                 ErrorMessage(
                     text = stringResource(error),
                     onRetry = if (state.ready) null else ({ attempt++ }),
-                    modifier = Modifier.align(if (state.ready) Alignment.BottomCenter else Alignment.Center),
                 )
             }
         }
-        Controls(
+        GuidanceStrip(viewModel, state)
+        CaptureBar(
             state = state,
-            onTakePhoto = viewModel::takePhoto,
+            autoProgress = viewModel.autoProgress,
+            onShutter = viewModel::onShutter,
             onSwitchLens = viewModel::switchLens,
             onOpenPhoto = { uri ->
                 val intent = Intent(Intent.ACTION_VIEW)
@@ -159,14 +90,100 @@ fun CameraScreen(viewModel: CameraViewModel = viewModel()) {
             },
         )
     }
+    if (settingsOpen) QuickSettings(state, viewModel, onDismiss = { settingsOpen = false })
+}
+
+/** Khung hình và mọi lớp vẽ đè lên nó, từ dưới lên trên. */
+@Composable
+private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifier) {
+    val surfaceRequest by viewModel.surfaceRequest.collectAsStateWithLifecycle()
+    Box(modifier) {
+        surfaceRequest?.let { request ->
+            // Cử chỉ do ViewfinderGestures xử lý, để zoom và lấy nét đi qua cùng một nơi.
+            CameraXViewfinder(
+                surfaceRequest = request,
+                modifier = Modifier.fillMaxSize(),
+                isTapToFocusEnabled = false,
+                isPinchToZoomEnabled = false,
+            )
+        }
+        if (state.settings.grid) {
+            ThirdsGrid(Modifier.fillMaxSize())
+            LevelLine(viewModel.tilt, state.quarterTurn, Modifier.fillMaxSize())
+        }
+        if (state.settings.measurements) {
+            SkeletonOverlay(
+                pose = viewModel.pose,
+                mirrored = state.lens == Lens.FRONT,
+                onDrawn = viewModel::onPoseDrawn,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        ViewfinderGestures(viewModel, Modifier.fillMaxSize())
+        FocusControls(viewModel, state.exposureRange, state.quarterTurn, Modifier.fillMaxSize())
+        if (state.settings.measurements) {
+            AnalysisPanel(viewModel.analysisStatus, Modifier.align(Alignment.TopStart))
+        }
+        GuidanceInFrame(viewModel, state, Modifier.fillMaxSize())
+        if (state.ready) {
+            ZoomButtons(
+                viewModel = viewModel,
+                range = state.zoomRange,
+                quarterTurn = state.quarterTurn,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
+            )
+        }
+        ShutterBlink(state.shots, Modifier.fillMaxSize())
+    }
+}
+
+/** Khung hình tối đi một nhịp lúc cảm biến phơi sáng, để biết ảnh đã được chụp. */
+@Composable
+private fun ShutterBlink(shots: Int, modifier: Modifier) {
+    val darkness = remember { Animatable(0f) }
+    LaunchedEffect(shots) {
+        if (shots == 0) return@LaunchedEffect
+        darkness.snapTo(0.8f)
+        darkness.animateTo(0f, tween(durationMillis = 180))
+    }
+    Box(modifier.drawBehind { if (darkness.value > 0f) drawRect(Color.Black, alpha = darkness.value) })
+}
+
+/** Theo dõi hướng cầm máy và trọng lực khi màn hình đang hiện. */
+@Composable
+private fun DeviceSensors(viewModel: CameraViewModel) {
+    val context = LocalContext.current
+    LifecycleStartEffect(viewModel) {
+        val orientation = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) = viewModel.onDeviceOrientation(orientation)
+        }
+        val sensors = context.getSystemService(SensorManager::class.java)
+        val gravity = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) =
+                viewModel.onGravity(event.values[0], event.values[1], event.values[2])
+
+            override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+        }
+        // Máy rẻ có thể thiếu cảm biến trọng lực; gia tốc kế cho cùng kết quả khi giữ máy yên.
+        val sensor = sensors.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
+        orientation.enable()
+        if (sensor != null) sensors.registerListener(gravity, sensor, SensorManager.SENSOR_DELAY_UI)
+        viewModel.onScreenStarted()
+        onStopOrDispose {
+            orientation.disable()
+            sensors.unregisterListener(gravity)
+            viewModel.onScreenStopped()
+        }
+    }
 }
 
 @Composable
-private fun ErrorMessage(text: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun ErrorMessage(text: String, onRetry: (() -> Unit)?) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .padding(24.dp)
-            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+            .background(Palette.Scrim, RoundedCornerShape(12.dp))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -181,79 +198,3 @@ private fun ErrorMessage(text: String, onRetry: (() -> Unit)?, modifier: Modifie
         }
     }
 }
-
-@Composable
-private fun Controls(
-    state: CameraUiState,
-    onTakePhoto: () -> Unit,
-    onSwitchLens: () -> Unit,
-    onOpenPhoto: (Uri) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 24.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(56.dp)) {
-            state.lastPhoto?.let { uri -> LastPhoto(uri = uri, onClick = { onOpenPhoto(uri) }) }
-        }
-        ShutterButton(enabled = state.ready && !state.capturing, onClick = onTakePhoto)
-        Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-            if (state.lenses.size > 1) {
-                IconButton(onClick = onSwitchLens, enabled = !state.capturing) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_switch_camera),
-                        contentDescription = stringResource(R.string.switch_camera),
-                        tint = Color.White,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
-    val label = stringResource(R.string.take_photo)
-    Box(
-        modifier = Modifier
-            .size(76.dp)
-            .alpha(if (enabled) 1f else 0.4f)
-            .border(4.dp, Color.White, CircleShape)
-            .padding(8.dp)
-            .clip(CircleShape)
-            .background(Color.White)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-    )
-}
-
-@Composable
-private fun LastPhoto(uri: Uri, onClick: () -> Unit) {
-    val resolver = LocalContext.current.contentResolver
-    val thumbnail by produceState<Bitmap?>(initialValue = null, uri) {
-        value = withContext(Dispatchers.IO) {
-            try {
-                resolver.loadThumbnail(uri, Size(THUMBNAIL_PIXELS, THUMBNAIL_PIXELS), null)
-            } catch (e: IOException) {
-                Log.w("CamX", "Cannot load thumbnail", e)
-                null
-            }
-        }
-    }
-    thumbnail?.let { bitmap ->
-        Image(
-            bitmap = bitmap.asImageBitmap(),
-            contentDescription = stringResource(R.string.open_last_photo),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Button, onClick = onClick),
-        )
-    }
-}
-
-private const val THUMBNAIL_PIXELS = 256

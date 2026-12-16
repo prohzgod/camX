@@ -37,8 +37,7 @@ def find_enabled(label: str) -> tuple[int, int] | None:
     """Tâm của nút có nhãn [label], hoặc None nếu nút chưa hiện hoặc đang bị khóa."""
     for node in screen_nodes():
         if node.get("content-desc") == label and node.get("enabled") == "true":
-            left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
-            return (left + right) // 2, (top + bottom) // 2
+            return center(node)
     return None
 
 
@@ -50,8 +49,17 @@ def find_analysis_rate() -> str | None:
     return None
 
 
-def find_text(text: str) -> bool:
-    return any(node.get("text") == text for node in screen_nodes())
+def center(node: ET.Element) -> tuple[int, int]:
+    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    return (left + right) // 2, (top + bottom) // 2
+
+
+def find_text(text: str) -> tuple[int, int] | None:
+    return next((center(node) for node in screen_nodes() if node.get("text") == text), None)
+
+
+def tap(position: tuple[int, int]) -> None:
+    adb("shell", "input", "tap", *map(str, position))
 
 
 def wait_for(description: str, find: Callable[[], T | None]) -> T:
@@ -72,9 +80,13 @@ def main(apk: str, screenshot: Path) -> int:
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     try:
-        x, y = wait_for_button("Take photo")
-        adb("shell", "input", "tap", str(x), str(y))
+        tap(wait_for_button("Take photo"))
         wait_for_button("Open last photo")
+
+        # Bảng số đo mặc định tắt, nên phải bật trong cài đặt nhanh.
+        tap(wait_for_button("Quick settings"))
+        tap(wait_for("công tắc số đo", lambda: find_text("Skeleton and measurements")))
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
         print(f"::notice::Nhận diện dáng trên máy ảo: {wait_for('nhịp phân tích', find_analysis_rate)}")
 
         # Trọng lực khi máy xoay 8 độ ngược chiều kim đồng hồ, tức là nghiêng trái.

@@ -1,0 +1,224 @@
+package com.alfred.camx
+
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.alfred.camx.camera.FlashMode
+
+private val TIMERS = listOf(0, 3, 10)
+
+/** Hàng nút trên cùng: flash, hẹn giờ, lưới, tự chụp, cài đặt nhanh. */
+@Composable
+fun TopBar(state: CameraUiState, viewModel: CameraViewModel, onOpenSettings: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val flash = state.settings.flash
+        BarButton(
+            icon = flash.icon,
+            label = stringResource(R.string.flash_state, flashLabel(flash)),
+            active = flash == FlashMode.ON,
+            quarterTurn = state.quarterTurn,
+            enabled = state.hasFlash,
+            onClick = {
+                val next = FlashMode.entries[(flash.ordinal + 1) % FlashMode.entries.size]
+                viewModel.updateSettings { it.copy(flash = next) }
+            },
+        )
+        BarButton(
+            icon = R.drawable.ic_timer,
+            label = stringResource(R.string.timer_state, timerLabel(state.timerSeconds)),
+            active = state.timerSeconds > 0,
+            quarterTurn = state.quarterTurn,
+            onClick = { viewModel.setTimer(TIMERS[(TIMERS.indexOf(state.timerSeconds) + 1) % TIMERS.size]) },
+            badge = state.timerSeconds.takeIf { it > 0 }?.toString(),
+        )
+        BarButton(
+            icon = R.drawable.ic_grid,
+            label = stringResource(R.string.grid),
+            active = state.settings.grid,
+            quarterTurn = state.quarterTurn,
+            onClick = { viewModel.updateSettings { it.copy(grid = !it.grid) } },
+        )
+        BarButton(
+            icon = R.drawable.ic_pose,
+            label = stringResource(R.string.auto_shutter),
+            active = state.autoShutter,
+            quarterTurn = state.quarterTurn,
+            onClick = { viewModel.setAutoShutter(!state.autoShutter) },
+        )
+        BarButton(
+            icon = R.drawable.ic_tune,
+            label = stringResource(R.string.quick_settings),
+            active = false,
+            quarterTurn = state.quarterTurn,
+            onClick = onOpenSettings,
+        )
+    }
+}
+
+@Composable
+private fun BarButton(
+    @DrawableRes icon: Int,
+    label: String,
+    active: Boolean,
+    quarterTurn: Int,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    badge: String? = null,
+) {
+    val color = when {
+        !enabled -> Color.White.copy(alpha = 0.35f)
+        active -> Palette.Accent
+        else -> Color.White
+    }
+    IconButton(onClick = onClick, enabled = enabled) {
+        Row(Modifier.upright(quarterTurn), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), contentDescription = label, tint = color)
+            if (badge != null) Text(badge, color = color, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.quick_settings), style = MaterialTheme.typography.titleLarge)
+            if (state.hasFlash) {
+                Choice(
+                    title = stringResource(R.string.flash),
+                    options = FlashMode.entries,
+                    selected = state.settings.flash,
+                    label = { flashLabel(it) },
+                    onSelect = { mode -> viewModel.updateSettings { it.copy(flash = mode) } },
+                )
+            }
+            Choice(
+                title = stringResource(R.string.timer),
+                options = TIMERS,
+                selected = state.timerSeconds,
+                label = { timerLabel(it) },
+                onSelect = viewModel::setTimer,
+            )
+            Toggle(stringResource(R.string.grid), state.settings.grid) { on ->
+                viewModel.updateSettings { it.copy(grid = on) }
+            }
+            Toggle(stringResource(R.string.auto_face), state.settings.autoFace) { on ->
+                viewModel.updateSettings { it.copy(autoFace = on) }
+            }
+            Toggle(stringResource(R.string.auto_shutter), state.autoShutter, onChange = viewModel::setAutoShutter)
+            Toggle(stringResource(R.string.volume_shutter), state.settings.volumeShutter) { on ->
+                viewModel.updateSettings { it.copy(volumeShutter = on) }
+            }
+            Toggle(
+                title = stringResource(R.string.measurements),
+                checked = state.settings.measurements,
+                note = stringResource(R.string.measurements_note),
+            ) { on ->
+                viewModel.updateSettings { it.copy(measurements = on) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> Choice(title: String, options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.width(92.dp), style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+            options.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = option == selected,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    icon = {},
+                ) {
+                    Text(label(option), maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Toggle(title: String, checked: Boolean, note: String? = null, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@get:DrawableRes
+private val FlashMode.icon: Int
+    get() = when (this) {
+        FlashMode.OFF -> R.drawable.ic_flash_off
+        FlashMode.AUTO -> R.drawable.ic_flash_auto
+        FlashMode.ON -> R.drawable.ic_flash_on
+    }
+
+@Composable
+private fun flashLabel(mode: FlashMode): String = stringResource(
+    when (mode) {
+        FlashMode.OFF -> R.string.flash_off
+        FlashMode.AUTO -> R.string.flash_auto
+        FlashMode.ON -> R.string.flash_on
+    },
+)
+
+@Composable
+private fun timerLabel(seconds: Int): String =
+    if (seconds == 0) stringResource(R.string.timer_off) else stringResource(R.string.timer_seconds, seconds)
