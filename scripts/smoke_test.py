@@ -42,6 +42,11 @@ def find_enabled(label: str) -> tuple[int, int] | None:
     return None
 
 
+def find_bounds(label: str) -> tuple[int, int, int, int] | None:
+    """Trái, trên, phải, dưới của phần có nhãn hoặc chữ [label]."""
+    return next((bounds(node) for node in screen_nodes() if label in (node.get("content-desc"), node.get("text"))), None)
+
+
 def find_analysis_rate() -> int | None:
     """Số khung hình phân tích mỗi giây, khi đã có khung hình được xử lý."""
     for node in screen_nodes():
@@ -61,13 +66,37 @@ def measure_analysis_rate() -> str:
     return f"{statistics.median(rates)} fps ({min(rates)}–{max(rates)})"
 
 
-def center(node: ET.Element) -> tuple[int, int]:
+def bounds(node: ET.Element) -> tuple[int, int, int, int]:
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    return left, top, right, bottom
+
+
+def center(node: ET.Element) -> tuple[int, int]:
+    left, top, right, bottom = bounds(node)
     return (left + right) // 2, (top + bottom) // 2
 
 
 def find_text(text: str) -> tuple[int, int] | None:
     return next((center(node) for node in screen_nodes() if node.get("text") == text), None)
+
+
+def scroll_to(text: str) -> tuple[int, int]:
+    """Cuộn bảng đang mở cho tới khi thấy [text]."""
+
+    def find() -> tuple[int, int] | None:
+        if found := find_text(text):
+            return found
+        width, height = screen_size()
+        adb("shell", "input", "swipe", *map(str, (width // 2, height * 3 // 4, width // 2, height // 3, 400)))
+        return None
+
+    return wait_for(f"“{text}”", find)
+
+
+def screen_size() -> tuple[int, int]:
+    """Cỡ màn hình đang dùng, kể cả khi vừa bị đổi bằng `wm size`."""
+    width, height = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size").decode())[-1]
+    return int(width), int(height)
 
 
 def tap(position: tuple[int, int]) -> None:
@@ -87,6 +116,36 @@ def wait_for_button(label: str) -> tuple[int, int]:
     return wait_for(f"nút “{label}”", lambda: find_enabled(label))
 
 
+def check_tall_screen(directory: Path) -> None:
+    """Trên màn hình cỡ điện thoại thật: nút zoom không che khung hình, và màn hình chỉnh ảnh mở được."""
+    adb("shell", "wm", "size", "1080x2340")
+    adb("shell", "wm", "density", "440")
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+    tap(wait_for_button("Chụp ảnh"))
+    last_photo = wait_for_button("Mở ảnh vừa chụp")
+    frame = wait_for("khung hình", lambda: find_bounds("Khung hình. Chạm để lấy nét, giữ để khóa."))
+    zoom = wait_for("nút zoom", lambda: find_bounds("Zoom 2"))
+    shutter = wait_for("nút chụp", lambda: find_bounds("Chụp ảnh"))
+    assert frame[3] <= zoom[1] < zoom[3] <= shutter[1], f"Nút zoom sai chỗ: {frame} {zoom} {shutter}"
+    (directory / "camera.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+    tap(last_photo)
+    for name in ("Bộ lọc", "Ánh sáng", "Chi tiết", "Cắt, xoay", "Ghép", "Đóng dấu"):
+        tap(wait_for(f"thẻ {name}", lambda: find_text(name)))
+        time.sleep(3)
+        report_layout(name)
+        (directory / f"editor-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+
+
+def report_layout(name: str) -> None:
+    lines = []
+    for node in screen_nodes():
+        if label := node.get("text") or node.get("content-desc"):
+            lines.append(f"{label[:24]}@" + ",".join(map(str, bounds(node))))
+    print(f"::notice::{name}: " + " | ".join(lines))
+
+
 def main(apk: str, screenshot: Path) -> int:
     adb("install", "-r", apk)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
@@ -97,14 +156,16 @@ def main(apk: str, screenshot: Path) -> int:
 
         # Bảng số đo mặc định tắt, nên phải bật trong cài đặt nhanh.
         tap(wait_for_button("Cài đặt nhanh"))
-        tap(wait_for("công tắc số đo", lambda: find_text("Khung xương và số đo")))
+        tap(scroll_to("Khung xương và số đo"))
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         print(f"::notice::Nhận diện dáng trên máy ảo: {measure_analysis_rate()}")
 
         # Trọng lực khi máy xoay 8 độ ngược chiều kim đồng hồ, tức là nghiêng trái.
         adb("emu", "sensor", "set", "acceleration", "1.365:9.715:0")
         wait_for("gợi ý máy nghiêng trái", lambda: find_text("Máy đang nghiêng trái. Chỉnh lại cho thẳng."))
-    except TimeoutError as error:
+        adb("emu", "sensor", "set", "acceleration", "0:9.81:0")
+        check_tall_screen(screenshot.parent)
+    except (TimeoutError, AssertionError) as error:
         print(f"::error::{error}")
         Path("logcat.txt").write_bytes(adb("logcat", "-d"))
         return 1
