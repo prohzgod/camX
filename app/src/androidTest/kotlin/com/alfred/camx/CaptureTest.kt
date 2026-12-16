@@ -108,11 +108,6 @@ class CaptureTest {
         assertEquals("Chụp ảnh", compose.activity.getString(R.string.take_photo))
         assertEquals("Take photo", language(AppLanguage.ENGLISH))
         assertEquals("Chụp ảnh", language(AppLanguage.VIETNAMESE))
-        repeat(15) {
-            Thread.sleep(it * 150L)
-            language(AppLanguage.entries[it % 2])
-        }
-        language(AppLanguage.VIETNAMESE)
     }
 
     @Test

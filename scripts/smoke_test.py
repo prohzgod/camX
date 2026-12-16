@@ -128,7 +128,6 @@ def check_tall_screen(directory: Path) -> None:
     frame = wait_for("khung hình", lambda: find_bounds("Khung hình. Chạm để lấy nét, giữ để khóa."))
     zoom = wait_for("nút zoom", lambda: find_bounds("Zoom 2"))
     shutter = wait_for("nút chụp", lambda: find_bounds("Chụp ảnh"))
-    report_layout("Màn chụp")
     assert frame[3] <= zoom[1] < zoom[3] <= shutter[1], f"Nút zoom sai chỗ: {frame} {zoom} {shutter}"
     (directory / "camera.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
@@ -136,16 +135,7 @@ def check_tall_screen(directory: Path) -> None:
     for name in ("Bộ lọc", "Ánh sáng", "Chi tiết", "Cắt, xoay", "Ghép", "Đóng dấu"):
         tap(wait_for(f"thẻ {name}", lambda: find_text(name)))
         time.sleep(3)
-        report_layout(name)
         (directory / f"editor-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
-
-
-def report_layout(name: str) -> None:
-    lines = []
-    for node in screen_nodes():
-        if label := node.get("text") or node.get("content-desc"):
-            lines.append(f"{label[:24]}@" + ",".join(map(str, bounds(node))))
-    print(f"::notice::{name}: " + " | ".join(lines))
 
 
 def main(apk: str, screenshot: Path) -> int:

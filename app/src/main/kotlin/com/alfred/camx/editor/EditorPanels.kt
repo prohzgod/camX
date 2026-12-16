@@ -125,7 +125,7 @@ private fun LooksPanel(state: EditorState, viewModel: EditorViewModel, group: Lo
             LookThumbnail(
                 image = thumbnails[EditorViewModel.NO_LOOK],
                 label = stringResource(R.string.look_none),
-                active = state.edit.lookId == null,
+                active = !state.hasLook,
                 onClick = { viewModel.selectLook(null) },
             )
         }
@@ -161,7 +161,7 @@ private fun LooksPanel(state: EditorState, viewModel: EditorViewModel, group: Lo
 
 @Composable
 private fun LookAmount(state: EditorState, viewModel: EditorViewModel, group: LookGroup?) {
-    if (state.edit.lookId == null) {
+    if (!state.hasLook) {
         Hint(stringResource(if (group == null && state.customLooks.isEmpty()) R.string.look_mine_empty else R.string.look_hint))
         return
     }

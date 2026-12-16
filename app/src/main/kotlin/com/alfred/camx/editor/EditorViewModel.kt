@@ -65,6 +65,9 @@ data class EditorState(
     val message: EditorMessage? = null,
 ) {
     val customLook: CustomLook? get() = customLooks.firstOrNull { it.id == edit.lookId }
+
+    /** Hoàn tác có thể đưa về một bộ lọc tự tạo đã bị xóa, lúc đó coi như không có bộ lọc. */
+    val hasLook: Boolean get() = customLook != null || edit.lookId?.let(BuiltInLook::find) != null
 }
 
 /** @param wholeFrame ảnh chưa cắt, để khung cắt vẽ đè lên đúng chỗ. */
@@ -282,7 +285,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         edit { it.copy(lookId = id, lookAmount = 1f, tweaks = tweaks) }
     }
 
-    fun setTuning(open: Boolean) = _state.update { it.copy(tuning = open) }
+    fun setTuning(open: Boolean) = _state.update { it.copy(tuning = open && it.hasLook) }
 
     /** Lưu bộ lọc đang chỉnh thành bộ lọc mới và chọn nó. */
     fun saveLook(name: String) {
