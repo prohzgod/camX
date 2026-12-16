@@ -36,15 +36,15 @@ Mỗi lúc app chỉ hiện **một** gợi ý. Thứ tự ưu tiên: cắt vào
 
 Sáu giai đoạn, mỗi giai đoạn kết thúc bằng một bản cài được và một điều kiện phải đạt. Chưa đạt thì sửa tiếp, không chồng thêm tính năng.
 
-Việc quay người mẫu chạy song song từ tuần 3, để tuần 5 đã có sẵn video đưa vào quy trình tạo dáng. Phép thử ở giai đoạn 4 là chụp cùng một người hai lần, có và không có gợi ý, rồi đưa cặp ảnh cho người khác chọn mà không nói ảnh nào là ảnh nào.
+Việc quay người mẫu chạy song song từ tuần 5, để tuần 7 đã có sẵn video đưa vào quy trình tạo dáng. Phép thử ở giai đoạn 5 là chụp cùng một người hai lần, có và không có gợi ý, rồi đưa cặp ảnh cho người khác chọn mà không nói ảnh nào là ảnh nào.
 
 | Giai đoạn | Tuần | Việc chính | Điều kiện để đi tiếp |
 | --- | --- | --- | --- |
 | 1. Khung app | 1 | Repo nhiều module, CI, preview, chụp, lưu ảnh, thư viện Rust build được | Chụp và lưu được ảnh trên 2 máy thật |
 | 2. Nhận diện dáng | 2–3 | MediaPipe trên GPU, vẽ khung xương, đo độ trễ và nhiệt | 95% khung xương vẽ ra trễ dưới 120 ms |
 | 3. Gợi ý bố cục | 4 | 5 luật, thứ tự ưu tiên, câu gợi ý, cảm biến nghiêng máy. Màn chụp: lấy nét, chỉnh sáng, zoom, hẹn giờ, tự chụp, màu chủ đề | 5 người thử hiểu gợi ý mà không cần giải thích |
-| 4. Dáng mẫu | 5–7 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, công cụ chấm điểm và sửa nhãn | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
-| 5. Hậu kỳ Rust | 8–9 | Pipeline chỉnh ảnh, 8 đến 10 bộ lọc, màn hình chỉnh ảnh | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
+| 4. Chỉnh sửa ảnh | 5–6 | Cắt, xoay, ghép, ánh sáng, chi tiết, bộ lọc màu có sẵn và tự tạo, xử lý bằng Rust | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
+| 5. Dáng mẫu | 7–9 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, công cụ chấm điểm và sửa nhãn | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
 | 6. Beta | 10 | Phát hành thử trên Play, thu lỗi, sửa theo phản hồi | 20 người dùng thử, 99% phiên không crash |
 
 **Sau beta:** nếu dùng tài khoản Play cá nhân tạo sau ngày 13/11/2023, Google yêu cầu [ít nhất 12 người thử liên tục 14 ngày](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) trước khi được xin phát hành chính thức. Vì vậy ngày lên Play sớm nhất là khoảng 2 tuần sau khi beta bắt đầu.
@@ -169,7 +169,7 @@ Rủi ro lớn nhất là gợi ý đúng kỹ thuật nhưng ảnh không đẹ
 - [ ] Số giờ mỗi tuần dành cho dự án, để quy đổi 10 tuần sang lịch thật
 - [ ] Nơi để ảnh gốc, vì repo này đang public nên không chứa ảnh người
 
-### Cần quyết trước giai đoạn 4
+### Cần quyết trước giai đoạn 5
 
 - [ ] Ai làm mẫu và ai quay
 - [ ] Ba người chấm điểm dáng, nên có ít nhất một người biết chụp ảnh
