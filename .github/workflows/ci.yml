@@ -71,6 +71,12 @@ jobs:
           name: camx-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
+      - name: Build the previous version (temporary)
+        run: |
+          git fetch --depth 1 origin main
+          git worktree add /tmp/old FETCH_HEAD
+          cp local.properties /tmp/old/ 2>/dev/null || true
+          cd /tmp/old && ./gradlew :app:assembleRelease
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -86,6 +92,7 @@ jobs:
           script: |
             ./gradlew --continue :imaging:connectedDebugAndroidTest :analysis:connectedDebugAndroidTest :app:connectedDebugAndroidTest || { adb logcat -d > logcat.txt; exit 1; }
             python3 scripts/smoke_test.py app/build/outputs/apk/release/app-release.apk screenshot.png
+            python3 scripts/compare_tmp.py /tmp/old/app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app-release.apk
       - name: Upload screenshot
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
