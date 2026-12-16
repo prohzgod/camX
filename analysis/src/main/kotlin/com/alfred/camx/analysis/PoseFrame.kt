@@ -4,7 +4,7 @@ package com.alfred.camx.analysis
 data class PoseLandmark(val x: Float, val y: Float, val visibility: Float)
 
 /** Khung xương của một người trong một khung hình. */
-class PoseFrame internal constructor(
+class PoseFrame(
     /** 33 khớp theo thứ tự của MediaPipe, trong ảnh đã xoay đúng chiều như ảnh sẽ chụp. */
     val landmarks: List<PoseLandmark>,
     /** Góc xoay thêm để khớp với preview, khác 0 khi cầm máy ngang. */

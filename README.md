@@ -3,8 +3,8 @@
 App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem, kèm chỉnh sửa ảnh. Xử lý hoàn toàn trên máy,
 không cần mạng.
 
-**Đang ở giai đoạn 4:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; nhận diện khung xương; gợi ý bố
-cục bằng một câu; chỉnh ảnh với 40 bộ lọc và dấu CamX. Chưa có gợi ý dáng.
+**Đang ở giai đoạn 5:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; gợi ý bố cục và gợi ý dáng với 80
+dáng mẫu; chỉnh ảnh với 40 bộ lọc và dấu CamX.
 Lộ trình đầy đủ: [docs/plan.md](docs/plan.md).
 
 ## Cần cài
@@ -49,6 +49,7 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 | --- | --- |
 | `app/` | Giao diện Compose, màu chủ đề, ngôn ngữ, xin quyền, trạng thái màn hình |
 | `app/…/editor` | Màn hình chỉnh ảnh: các bước hoàn tác, cắt, bộ lọc tự tạo, ghép ảnh |
+| `app/…/pose` | Chọn dáng, vẽ bóng dáng, câu nhắc |
 | `app/…/stamp` | Dấu CamX: nội dung, kiểu dáng, cách vẽ |
 | `camera/` | CameraX: preview, phân tích, lấy nét, ánh sáng, zoom, chụp, lưu ảnh |
 | `analysis/` | Nhận diện khung xương bằng MediaPipe, giữ nhịp, đo độ trễ |

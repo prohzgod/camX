@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.guidance.Guidance
 import com.alfred.camx.guidance.Suggestion
+import com.alfred.camx.pose.poseTipText
 
 /**
  * Dải chữ dưới khung hình khi cầm máy dọc: không che người trong ảnh.
@@ -87,16 +88,22 @@ private fun GuidanceMessage(
     val progress by viewModel.autoProgress.collectAsStateWithLifecycle()
     // Tiến độ đổi 10 lần mỗi giây, còn câu chữ chỉ quan tâm đã bắt đầu đếm hay chưa.
     val counting by remember { derivedStateOf { progress > 0f } }
+    val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
+    val pose by viewModel.poseProgress.collectAsStateWithLifecycle()
     val fix = (guidance as? Guidance.Fix)?.suggestion
+    val matched = choice.picked != null && pose?.matched == true
+    // Lỗi của người cầm máy được nhắc trước, vì sửa xong thì khung hình mới đúng để so dáng.
     val text = when {
-        state.countdown > 0 -> R.string.hold_still
-        counting -> R.string.auto_shutter_counting
-        fix != null -> fix.text
-        state.autoShutter -> R.string.auto_shutter_waiting
-        guidance == Guidance.Good -> R.string.guide_good
+        state.countdown > 0 -> stringResource(R.string.hold_still)
+        counting -> stringResource(R.string.auto_shutter_counting)
+        fix != null -> stringResource(fix.text)
+        matched -> stringResource(R.string.pose_matched)
+        choice.picked != null -> pose?.tip?.let { poseTipText(it) } ?: stringResource(R.string.pose_need_body)
+        state.autoShutter -> stringResource(R.string.auto_shutter_waiting)
+        guidance == Guidance.Good -> stringResource(R.string.guide_good)
         else -> return
     }
-    val positive = counting || text == R.string.guide_good
+    val positive = state.countdown == 0 && fix == null && (counting || matched || (choice.picked == null && guidance == Guidance.Good && !state.autoShutter))
 
     Row(
         modifier = modifier.padding(horizontal = 18.dp),
@@ -104,7 +111,7 @@ private fun GuidanceMessage(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(text),
+            text = text,
             color = if (positive) goodColor else textColor,
             style = textStyle,
             textAlign = TextAlign.Center,
@@ -112,7 +119,7 @@ private fun GuidanceMessage(
                 .weight(1f, fill = false)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )
-        if (text == R.string.guide_backlit) {
+        if (fix == Suggestion.BACKLIT && state.countdown == 0 && !counting) {
             Button(onClick = viewModel::brightenFace) {
                 Icon(painterResource(R.drawable.ic_sun), contentDescription = null, modifier = Modifier.size(20.dp))
                 Text(stringResource(R.string.brighten_face), Modifier.padding(start = 8.dp))

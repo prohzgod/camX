@@ -1,0 +1,118 @@
+package com.alfred.camx.guidance
+
+import kotlin.math.hypot
+
+data class Vec(val x: Float, val y: Float) {
+    operator fun plus(other: Vec) = Vec(x + other.x, y + other.y)
+
+    operator fun minus(other: Vec) = Vec(x - other.x, y - other.y)
+
+    operator fun times(scale: Float) = Vec(x * scale, y * scale)
+
+    val length: Float get() = hypot(x, y)
+
+    fun mirrored() = Vec(-x, y)
+}
+
+fun middle(a: Vec, b: Vec) = Vec((a.x + b.x) / 2, (a.y + b.y) / 2)
+
+/** Bên trái, bên phải của người được chụp, không phải của người xem ảnh. */
+enum class Side {
+    LEFT,
+    RIGHT,
+    ;
+
+    val other: Side get() = if (this == LEFT) RIGHT else LEFT
+}
+
+/** Phần cơ thể được so và nhắc riêng. */
+enum class BodyPart(val side: Side? = null) {
+    TORSO,
+    HEAD,
+    LEFT_ARM(Side.LEFT),
+    RIGHT_ARM(Side.RIGHT),
+    LEFT_LEG(Side.LEFT),
+    RIGHT_LEG(Side.RIGHT),
+    ;
+
+    val isArm: Boolean get() = this == LEFT_ARM || this == RIGHT_ARM
+    val isLeg: Boolean get() = this == LEFT_LEG || this == RIGHT_LEG
+
+    fun mirrored(): BodyPart = when (this) {
+        LEFT_ARM -> RIGHT_ARM
+        RIGHT_ARM -> LEFT_ARM
+        LEFT_LEG -> RIGHT_LEG
+        RIGHT_LEG -> LEFT_LEG
+        TORSO, HEAD -> this
+    }
+}
+
+data class SideJoints(
+    val shoulder: Vec,
+    val elbow: Vec,
+    val wrist: Vec,
+    val hip: Vec,
+    val knee: Vec,
+    val ankle: Vec,
+) {
+    fun map(transform: (Vec) -> Vec) = SideJoints(
+        shoulder = transform(shoulder),
+        elbow = transform(elbow),
+        wrist = transform(wrist),
+        hip = transform(hip),
+        knee = transform(knee),
+        ankle = transform(ankle),
+    )
+}
+
+/**
+ * Dáng người không phụ thuộc chỗ đứng hay khoảng cách: gốc tọa độ ở giữa hai hông, đơn vị là chiều dài thân,
+ * y hướng xuống.
+ *
+ * @param facing mũi lệch khỏi giữa hai vai bao nhiêu, âm là nhìn về mép trái ảnh.
+ * @param parts các phần nhìn thấy rõ. Phần còn lại chỉ là phỏng đoán, không được đem so.
+ */
+class Figure(
+    val left: SideJoints,
+    val right: SideJoints,
+    val face: Vec,
+    val facing: Float,
+    val parts: Set<BodyPart> = BodyPart.entries.toSet(),
+) {
+    operator fun get(side: Side): SideJoints = if (side == Side.LEFT) left else right
+
+    val shoulders: Vec get() = middle(left.shoulder, right.shoulder)
+    val shoulderWidth: Float get() = (left.shoulder - right.shoulder).length
+    val seesLegs: Boolean get() = BodyPart.LEFT_LEG in parts && BodyPart.RIGHT_LEG in parts
+
+    fun mirrored() = Figure(
+        left = right.map(Vec::mirrored),
+        right = left.map(Vec::mirrored),
+        face = face.mirrored(),
+        facing = -facing,
+        parts = parts.mapTo(mutableSetOf(), BodyPart::mirrored),
+    )
+}
+
+/** Dáng của người trong ảnh, kèm chỗ đứng để vẽ bóng đè lên đúng người đó. */
+class SeenFigure(
+    val figure: Figure,
+    /** Giữa hai hông, x và y cùng đơn vị là chiều cao ảnh. */
+    val origin: Vec,
+    /** Chiều dài thân, tính theo chiều cao ảnh. */
+    val torso: Float,
+)
+
+enum class Posture { STANDING, CHAIR, FLOOR }
+
+/** Null khi không thấy chân, vì khi đó không biết người đang đứng hay ngồi. */
+fun Figure.posture(): Posture? {
+    if (!seesLegs) return null
+    // Từ hông xuống mắt cá, khi đứng dài khoảng 1,6 lần thân.
+    val drop = maxOf(left.ankle.y, right.ankle.y)
+    return when {
+        drop > 1.25f -> Posture.STANDING
+        drop > 0.75f -> Posture.CHAIR
+        else -> Posture.FLOOR
+    }
+}

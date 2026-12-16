@@ -129,6 +129,8 @@ def check_tall_screen(directory: Path) -> None:
     zoom = wait_for("nút zoom", lambda: find_bounds("Zoom 2"))
     shutter = wait_for("nút chụp", lambda: find_bounds("Chụp ảnh"))
     assert frame[3] <= zoom[1] < zoom[3] <= shutter[1], f"Nút zoom sai chỗ: {frame} {zoom} {shutter}"
+    poses = wait_for("nút Dáng", lambda: find_bounds("Dáng"))
+    assert frame[3] <= poses[1] and zoom[2] < poses[0], f"Nút Dáng sai chỗ: {frame} {zoom} {poses}"
     (directory / "camera.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
     tap(last_photo)
