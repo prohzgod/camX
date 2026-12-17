@@ -25,7 +25,9 @@ class PoseSuggester(private val library: List<ModelPose>) {
             candidate = seen
             candidateSinceNanos = nowNanos
         }
-        if (seen != posture && nowNanos - candidateSinceNanos >= SETTLE_NANOS) {
+        // Bước đi hay cúi nhặt đồ trông thoáng qua giống ngồi, nên phải chờ lâu hơn mới tin là đã ngồi.
+        val settle = if (posture == Posture.STANDING) LEAVE_STANDING_NANOS else SETTLE_NANOS
+        if (seen != posture && nowNanos - candidateSinceNanos >= settle) {
             posture = seen
             ranked = rankPoses(library, figure)
             group = 0
@@ -50,6 +52,7 @@ class PoseSuggester(private val library: List<ModelPose>) {
 
     private companion object {
         const val SETTLE_NANOS = 800_000_000L
+        const val LEAVE_STANDING_NANOS = 1_500_000_000L
 
         /** Người mẫu bước ra một chút rồi quay lại thì vẫn thấy đúng ba dáng cũ. */
         const val FORGET_NANOS = 4_000_000_000L

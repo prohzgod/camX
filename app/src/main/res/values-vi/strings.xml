@@ -75,6 +75,7 @@
     <string name="tip_hand_on_hip">Tay %1$s chống hông</string>
     <string name="tip_hold_elbow">Tay %1$s nắm nhẹ khuỷu tay %2$s</string>
     <string name="tip_hand_away">Đưa tay %1$s ra xa người một chút</string>
+    <string name="tip_arm_out">Đưa tay %1$s sang ngang</string>
     <string name="tip_relax_arm">Thả lỏng tay %1$s</string>
     <string name="tip_bend_arm_up">Gập tay %1$s, đưa bàn tay lên cao</string>
     <string name="tip_bend_arm_across">Gập tay %1$s ngang bụng</string>

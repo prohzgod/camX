@@ -13,6 +13,8 @@ class PoseMatchingTest {
     private val library = File("src/main/assets/${PoseLibrary.ASSET}").useLines { PoseLibrary.parse(it) }
     private val stiff = checkNotNull(standing()?.figure()).figure
 
+    private val stiffPose = ModelPose("stiff", Posture.STANDING, 0, stiff, emptySet())
+
     private fun pose(id: String) = library.first { it.id == id }
 
     /** Người có các phần trong [parts] đã đúng như [goal], phần còn lại vẫn như cũ. */
@@ -44,10 +46,18 @@ class PoseMatchingTest {
         assertEquals(80, library.size)
         assertEquals(80, library.map { it.id }.toSet().size)
         for (pose in library) {
-            assertEquals(pose.id, pose.posture, pose.figure.posture())
+            // Không dáng ngồi nào được nhận nhầm là đứng.
+            if (pose.posture != Posture.STANDING) assertEquals(pose.id, pose.posture, pose.figure.posture())
             assertEquals(pose.id, 1f, pose.figure.shoulders.length, 0.01f)
             assertTrue(pose.id, misfit(pose.figure, pose.figure).values.all { it < 0.001f })
         }
+    }
+
+    @Test
+    fun standingPosesAreRecognisedAsStanding() {
+        val missed = library.filter { it.posture == Posture.STANDING && it.figure.posture() != Posture.STANDING }
+        // Hai dáng tựa tường với cả hai chân choãi ra, nhìn riêng khung xương thì không phân biệt được với ngồi.
+        assertEquals(setOf("coco-513965", "coco-135683"), missed.map { it.id }.toSet())
     }
 
     @Test
@@ -59,6 +69,44 @@ class PoseMatchingTest {
         assertEquals(3f, near.torso / far.torso, 0.001f)
         assertEquals(0.3f * 0.75f, far.origin.x, 0.001f)
         assertEquals(Posture.STANDING, near.figure.posture())
+    }
+
+    /** Tọa độ đo từ ảnh chụp màn hình của người dùng: người đứng thẳng, máy cầm chếch nên chân chỉ dài 1,07 lần thân. */
+    @Test
+    fun standingIsRecognisedWhenTheLegsLookShort() {
+        val photo = mapOf(
+            PoseJoint.NOSE to (575 to 813),
+            PoseJoint.LEFT_EYE to (600 to 780),
+            PoseJoint.RIGHT_EYE to (550 to 780),
+            PoseJoint.LEFT_EAR to (610 to 790),
+            PoseJoint.RIGHT_EAR to (500 to 790),
+            PoseJoint.LEFT_SHOULDER to (636 to 934),
+            PoseJoint.RIGHT_SHOULDER to (416 to 932),
+            PoseJoint.LEFT_ELBOW to (650 to 1105),
+            PoseJoint.RIGHT_ELBOW to (390 to 1105),
+            PoseJoint.LEFT_WRIST to (638 to 1254),
+            PoseJoint.RIGHT_WRIST to (355 to 1254),
+            PoseJoint.LEFT_HIP to (574 to 1251),
+            PoseJoint.RIGHT_HIP to (455 to 1253),
+            PoseJoint.LEFT_KNEE to (601 to 1451),
+            PoseJoint.RIGHT_KNEE to (427 to 1458),
+            PoseJoint.LEFT_ANKLE to (624 to 1599),
+            PoseJoint.RIGHT_ANKLE to (403 to 1594),
+        )
+        // Khung hình trên màn hình rộng 1159, cao 1545, bắt đầu từ dòng 304.
+        val moved = photo.mapValues { (_, at) -> at.first / 1159f to (at.second - 304) / 1545f }
+        val figure = checkNotNull(standing(moved = moved)?.figure()).figure
+        assertTrue(maxOf(figure.left.ankle.y, figure.right.ankle.y) < 1.15f)
+        assertEquals(Posture.STANDING, figure.posture())
+        assertTrue(rankPoses(library, figure).all { it.posture == Posture.STANDING })
+    }
+
+    @Test
+    fun anArmHeldOutIsNotCalledBent() {
+        val goal = pose("coco-344893")
+        assertEquals(PoseAction.ARM_OUT, advise(BodyPart.RIGHT_ARM, stiff, goal).action)
+        assertEquals(PoseAction.HAND_AWAY, advise(BodyPart.RIGHT_ARM, stiff, pose("coco-268711")).action)
+        assertEquals(PoseAction.RELAX_ARM, advise(BodyPart.LEFT_ARM, pose("coco-344893").figure, stiffPose).action)
     }
 
     @Test
@@ -162,11 +210,12 @@ class PoseMatchingTest {
         // Ngồi xuống một thoáng thì chưa đổi, ngồi hẳn mới đổi.
         val seated = pose("coco-20742").figure
         assertEquals(first, after(1100, seated))
-        assertTrue(after(2000, seated).all { it.posture == Posture.CHAIR })
+        assertEquals(first, after(2500, seated))
+        assertTrue(after(2650, seated).all { it.posture == Posture.CHAIR })
 
-        val before = after(2050, seated).map(ModelPose::id)
+        val before = after(2700, seated).map(ModelPose::id)
         suggester.next()
-        assertTrue(after(2100, seated).none { it.id in before })
+        assertTrue(after(2800, seated).none { it.id in before })
         assertTrue(after(5000, null).isNotEmpty())
         assertTrue(after(7000, null).isEmpty())
     }

@@ -32,6 +32,7 @@ private val PoseAction.text: Int
         PoseAction.HAND_ON_HIP -> R.string.tip_hand_on_hip
         PoseAction.HOLD_ELBOW -> R.string.tip_hold_elbow
         PoseAction.HAND_AWAY -> R.string.tip_hand_away
+        PoseAction.ARM_OUT -> R.string.tip_arm_out
         PoseAction.RELAX_ARM -> R.string.tip_relax_arm
         PoseAction.BEND_ARM_UP -> R.string.tip_bend_arm_up
         PoseAction.BEND_ARM_ACROSS -> R.string.tip_bend_arm_across

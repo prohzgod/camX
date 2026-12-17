@@ -76,6 +76,7 @@
     <string name="tip_hand_on_hip">Put the %1$s hand on the hip</string>
     <string name="tip_hold_elbow">Hold the %2$s elbow with the %1$s hand</string>
     <string name="tip_hand_away">Move the %1$s arm away from the body</string>
+    <string name="tip_arm_out">Hold the %1$s arm out to the side</string>
     <string name="tip_relax_arm">Relax the %1$s arm</string>
     <string name="tip_bend_arm_up">Bend the %1$s arm, hand up</string>
     <string name="tip_bend_arm_across">Bend the %1$s arm across the waist</string>

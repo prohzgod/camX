@@ -108,11 +108,30 @@ enum class Posture { STANDING, CHAIR, FLOOR }
 /** Null khi không thấy chân, vì khi đó không biết người đang đứng hay ngồi. */
 fun Figure.posture(): Posture? {
     if (!seesLegs) return null
-    // Từ hông xuống mắt cá, khi đứng dài khoảng 1,6 lần thân.
-    val drop = maxOf(left.ankle.y, right.ankle.y)
     return when {
-        drop > 1.25f -> Posture.STANDING
-        drop > 0.75f -> Posture.CHAIR
+        left.standsOnLeg() || right.standsOnLeg() -> Posture.STANDING
+        maxOf(left.ankle.y, right.ankle.y) > 0.75f -> Posture.CHAIR
         else -> Posture.FLOOR
     }
 }
+
+/**
+ * Chân đang đỡ người: đùi dựng đứng và gối gần thẳng.
+ *
+ * Không xét chân dài bao nhiêu so với thân, vì cầm máy chếch là chân trong ảnh ngắn lại ngay. Đùi thì khác: người ngồi
+ * có đùi nằm ngang, hoặc chĩa về phía máy nên trông rất ngắn so với ống chân.
+ */
+private fun SideJoints.standsOnLeg(): Boolean {
+    val thigh = knee - hip
+    val shin = ankle - knee
+    return angleBetween(thigh, Vec(0f, 1f)) < MAX_THIGH_LEAN &&
+        angleBetween(thigh, shin) < MAX_KNEE_BEND &&
+        thigh.length > MIN_THIGH &&
+        thigh.length > MIN_THIGH_TO_SHIN * shin.length
+}
+
+// Chọn bằng cách xem lại khoảng 11.000 người thấy đủ khớp trong COCO.
+private const val MAX_THIGH_LEAN = 0.61f
+private const val MAX_KNEE_BEND = 0.79f
+private const val MIN_THIGH = 0.35f
+private const val MIN_THIGH_TO_SHIN = 0.42f

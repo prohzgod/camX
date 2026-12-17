@@ -15,6 +15,7 @@ enum class PoseAction {
     HAND_ON_HIP,
     HOLD_ELBOW,
     HAND_AWAY,
+    ARM_OUT,
     RELAX_ARM,
     BEND_ARM_UP,
     BEND_ARM_ACROSS,
@@ -144,14 +145,17 @@ private fun adviseArm(part: BodyPart, side: Side, goal: Figure): PoseTip {
     val bend = angleBetween(arm.elbow - arm.shoulder, wrist - arm.elbow)
     val outward = (arm.shoulder.x - goal.shoulders.x).sign
     val elbowSticksOut = (arm.elbow.x - wrist.x) * outward > 0.08f
+    // Bàn tay vươn ra khỏi vai bao xa, về phía ngoài người.
+    val reach = (wrist.x - arm.shoulder.x) * outward
     val wristOnOwnSide = (wrist.x - goal.shoulders.x) * outward > -0.02f
     val action = when {
         wrist.y < goal.face.y - 0.22f -> PoseAction.RAISE_HAND
         (wrist - goal.face).length < 0.5f -> PoseAction.HAND_TO_FACE
         bend > 0.5f && elbowSticksOut && wristOnOwnSide && wrist.y in -0.62f..0.3f -> PoseAction.HAND_ON_HIP
         (wrist - goal[side.other].elbow).length < 0.35f -> PoseAction.HOLD_ELBOW
-        bend < 0.45f && wrist.y > -0.25f ->
-            if (abs(wrist.x - arm.shoulder.x) > 0.4f) PoseAction.HAND_AWAY else PoseAction.RELAX_ARM
+        reach > 0.4f && abs(wrist.y - arm.shoulder.y) < 0.3f && bend < 0.9f -> PoseAction.ARM_OUT
+        reach > 0.4f && bend < 0.6f -> PoseAction.HAND_AWAY
+        bend < 0.45f && wrist.y > -0.25f -> PoseAction.RELAX_ARM
         wrist.y < goal.shoulders.y + 0.25f -> PoseAction.BEND_ARM_UP
         else -> PoseAction.BEND_ARM_ACROSS
     }
