@@ -54,7 +54,7 @@ android {
     }
     androidResources {
         // Để MediaPipe đọc thẳng model từ APK, không phải giải nén ra bộ nhớ.
-        noCompress += "task"
+        noCompress += listOf("task", "tflite")
     }
     buildFeatures {
         compose = true

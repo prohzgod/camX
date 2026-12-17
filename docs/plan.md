@@ -156,6 +156,7 @@ Mỗi hiệu ứng là một shader OpenGL ES 3 trong `effects/src/main/assets/s
 | Không làm chậm chế độ chụp ảnh thường | Bước hiệu ứng chỉ được gắn vào camera khi chế độ đang chọn cần tới nó |
 | Phông và son dính đúng vào người đang cử động | Model nhận đúng khung hình sẽ hiện ra. Khung hình được giữ lại hai nhịp, khoảng 70 ms, để chờ kết quả |
 | Viền tóc và vai | Mặt nạ của model chỉ vài trăm ô, nên được kéo về đúng chỗ ảnh đổi màu trước khi dùng |
+| Chụp cận hay lem nền quanh đầu | Người chiếm hơn 20% khung hình thì ghép thêm kết quả của model Selfie Segmentation (250 KB). Đứng xa thì không, vì model đó hay mất chân |
 | Da không bị như nhựa | Tách chi tiết nhỏ (lỗ chân lông) và chi tiết lớn (mụn, thâm), chỉ ép phần lớn. Bỏ qua chỗ không có màu da |
 | Ảnh đã chụp | Giữ ảnh gốc, lưu thêm bản đã xử lý. Tìm lại người và mặt trên ảnh thật chứ không dùng kết quả lúc ngắm |
 | Máy không chạy nổi | Tự tắt hiệu ứng lúc ngắm, ảnh vẫn được xử lý sau khi chụp. Video tự lùi về mức thấp hơn |

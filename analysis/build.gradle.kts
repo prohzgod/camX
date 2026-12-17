@@ -24,7 +24,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     androidResources {
-        noCompress += "task"
+        noCompress += listOf("task", "tflite")
     }
 }
 
@@ -82,6 +82,14 @@ androidComponents {
             fileName = "face_landmarker.task"
         }
         variant.sources.assets?.addGeneratedSourceDirectory(faceModel, VerifiedDownload::outputDirectory)
+
+        // Tách người ở gần máy, dùng để sửa mép quanh đầu khi chụp cận. Cũng của Google, giấy phép Apache 2.0.
+        val selfieModel = tasks.register<VerifiedDownload>("downloadSelfieModel$suffix") {
+            url = "https://storage.googleapis.com/mediapipe-assets/selfie_segmentation.tflite?generation=1683332563830600"
+            sha256 = "9ee168ec7c8f2a16c56fe8e1cfbc514974cbbb7e434051b455635f1bd1462f5c"
+            fileName = "selfie_segmentation.tflite"
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(selfieModel, VerifiedDownload::outputDirectory)
 
         // Ảnh mẫu trong bộ test của MediaPipe, chỉ nằm trong APK test.
         variant.nestedComponents.filterIsInstance<DeviceTest>().forEach { test ->

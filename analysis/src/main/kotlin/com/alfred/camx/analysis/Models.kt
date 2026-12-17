@@ -14,6 +14,7 @@ import java.nio.channels.Channels
 internal object Models {
     const val POSE = "pose_landmarker_lite.task"
     const val FACE = "face_landmarker.task"
+    const val SELFIE = "selfie_segmentation.tflite"
     private val loaded = HashMap<String, ByteBuffer>()
 
     @Synchronized

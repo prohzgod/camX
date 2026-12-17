@@ -35,6 +35,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     private val powerManager = this.context.getSystemService(PowerManager::class.java)
     private val pacer = FramePacer()
     private val tracker = PerformanceTracker()
+    private val closeUp = CloseUpMask(this.context)
 
     /** Luồng duy nhất được chạm vào [detector], [buffer], [upright] và [lastTimestampMillis]. */
     val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "pose-analysis") }
@@ -217,6 +218,8 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 scene = scene,
                 sensorNanos = sensorNanos,
                 wantsMask = wantsMask,
+                // Ảnh xoay nằm trong vùng nhớ dùng chung cho khung sau, nên chỉ giữ được ảnh đã thẳng sẵn.
+                image = bitmap.takeIf { wantsMask && it === source },
             ),
         )
         try {
@@ -258,7 +261,8 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         }
         val mask = if (landmarks.isNotEmpty() && (frame.scene != null || frame.wantsMask)) readMask() else null
         if (frame.wantsMask) {
-            onPerson?.invoke(PersonFrame(frame.sensorNanos, landmarks, mask, frame.photoToPreviewDegrees))
+            val exact = if (mask != null && frame.image != null) refine(frame.image, mask) else mask
+            onPerson?.invoke(PersonFrame(frame.sensorNanos, landmarks, exact, frame.photoToPreviewDegrees))
         }
         if (frame.scene != null) {
             _scene.value = SceneFrame(frame.scene, frame.photoToPreviewDegrees, landmarks, mask)
@@ -270,6 +274,13 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
             _status.value = status
             Log.i(TAG, status.toString())
         }
+    }
+
+    private fun refine(image: Bitmap, mask: PersonMask): PersonMask = try {
+        closeUp.refine(image, mask)
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Cannot refine the close-up mask", e)
+        mask
     }
 
     /** Thử GPU trước, hỏng thì dùng CPU. */
@@ -338,7 +349,10 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
 
     override fun close() {
         powerManager.removeThermalStatusListener(thermalListener)
-        executor.execute(::closeDetector)
+        executor.execute {
+            closeDetector()
+            closeUp.close()
+        }
         executor.shutdown()
     }
 
@@ -353,6 +367,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val scene: SceneImage?,
         val sensorNanos: Long,
         val wantsMask: Boolean,
+        val image: Bitmap?,
     )
 
     private companion object {

@@ -21,7 +21,7 @@ class PhotoPeople internal constructor(
 /** Áp vào ảnh có những [people] này thì có khác ảnh gốc không. Ví dụ xóa phông mà không có ai thì không. */
 fun Look.changes(people: PhotoPeople): Boolean =
     filter == Filter.MINIATURE || filter == Filter.PLANET ||
-        portrait.light == PortraitLight.SUNSET || portrait.light == PortraitLight.MONO ||
+        (portrait.light != PortraitLight.NATURAL && !portrait.light.needsPerson) ||
         (needsMask && people.hasPerson) || (portrait.touchesFace && people.hasFace)
 
 /**

@@ -71,7 +71,7 @@ Giao diện có tiếng Việt và tiếng Anh, mặc định tiếng Việt dù
 
 Phông chữ Be Vietnam Pro và Patrick Hand dùng giấy phép SIL Open Font 1.1, xem `licenses/`.
 
-Hai model của MediaPipe (Pose Landmarker lite và Face Landmarker, Google, giấy phép Apache 2.0) được Gradle tải về lúc
-build và kiểm tra mã SHA-256.
+Ba model của MediaPipe (Pose Landmarker lite, Face Landmarker và Selfie Segmentation, Google, giấy phép Apache 2.0) được
+Gradle tải về lúc build và kiểm tra mã SHA-256.
 
 Module `poses` trong plan được gộp vào `guidance`, vì dữ liệu dáng chỉ là một file nhỏ.

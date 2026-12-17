@@ -25,7 +25,7 @@ android {
     }
     androidResources {
         // APK test của module này chứa luôn các model, mà model nén lại thì không mở thẳng được.
-        noCompress += "task"
+        noCompress += listOf("task", "tflite")
     }
 }
 

@@ -224,7 +224,7 @@ internal class LookRenderer(private val gl: Gl, private val samples: Int) {
             set("miniature", if (miniature) 1f else 0f)
             set("wall", portrait.wall, if (portrait.backdrop == Backdrop.WALL && hasPerson) 1f else 0f)
             // Sân khấu mà chưa thấy người thì cả khung sẽ tối đen, nên đợi.
-            val light = if (hasPerson || !portrait.needsMask) portrait.light else PortraitLight.NATURAL
+            val light = if (hasPerson || !portrait.light.needsPerson) portrait.light else PortraitLight.NATURAL
             set("light", light.ordinal)
             set("amount", portrait.lightAmount)
             set("popColor", if (look.filter == Filter.KEEP_PERSON_COLOR && hasPerson) 1f else 0f)

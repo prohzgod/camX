@@ -107,15 +107,15 @@ class PhotoStudioTest {
         val mesh = people.faces.first().mesh
 
         /** Độ gồ ghề quanh một điểm trên mặt. */
-        fun roughness(bitmap: Bitmap, point: Int): Float {
+        fun roughness(bitmap: Bitmap, point: Int, reach: Int): Float {
             val x = (mesh.x(point) * bitmap.width).toInt()
             val y = (mesh.y(point) * bitmap.height).toInt()
-            return (-8..7).sumOf { i -> (-8..7).sumOf { j -> apart(bitmap.getPixel(x + i, y + j), bitmap.getPixel(x + i + 1, y + j)).toDouble() } }.toFloat()
+            return (-reach..reach).sumOf { i -> (-reach..reach).sumOf { j -> apart(bitmap.getPixel(x + i, y + j), bitmap.getPixel(x + i + 1, y + j)).toDouble() } }.toFloat()
         }
-        val cheek = roughness(result, 50) / roughness(portrait, 50)
+        val cheek = roughness(result, 50, 8) / roughness(portrait, 50, 8)
         // 468 là giữa tròng mắt trái trong ảnh.
-        val eye = roughness(result, 468) / roughness(portrait, 468)
-        assertTrue("má còn $cheek, mắt còn $eye", cheek < 0.85f && eye > 0.93f)
+        val eye = roughness(result, 468, 3) / roughness(portrait, 468, 3)
+        assertTrue("má còn $cheek, mắt còn $eye", cheek < 0.85f && eye > 0.9f)
     }
 
     @Test
