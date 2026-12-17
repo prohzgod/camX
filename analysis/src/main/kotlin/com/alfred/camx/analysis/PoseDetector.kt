@@ -33,7 +33,7 @@ internal class PoseDetector(
         PoseLandmarker.PoseLandmarkerOptions.builder()
             .setBaseOptions(
                 BaseOptions.builder()
-                    .setModelAssetPath("pose_landmarker_lite.task")
+                    .setModelAssetBuffer(PoseModel.load(context))
                     .setDelegate(if (useGpu) Delegate.GPU else Delegate.CPU)
                     .build(),
             )

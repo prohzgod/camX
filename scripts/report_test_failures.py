@@ -45,6 +45,8 @@ def main(root: Path) -> None:
                 name = f"{case.get('classname')}.{case.get('name')}"
                 detail = (failure.text or failure.get("message") or "")[:MAX_LENGTH]
                 print(f"::error title={escape(name)}::{escape(detail)}")
+                # Chú thích bị cắt ngắn, còn nhật ký thì giữ trọn để thấy nguyên nhân gốc.
+                print(f"{name}\n{failure.text or ''}")
 
     logcat = root / "logcat.txt"
     if logcat.exists():
