@@ -6,8 +6,8 @@ import android.graphics.Matrix
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -85,30 +85,32 @@ class PoseDetectorTest {
         }
     }
 
-    /** Thoát app rồi vào lại thật nhanh: model cũ chưa kịp đóng thì model mới đã mở. Lỗi ở đây làm văng cả tiến trình. */
+    /** Thoát app rồi vào lại thật nhanh: hai model cùng mở một lúc. Lỗi ở đây làm văng cả tiến trình. */
     @Test
-    fun openingAnotherModelDoesNotDisturbTheRunningOne() {
-        val results = ArrayBlockingQueue<Result<Int>>(1)
+    fun modelsCanBeOpenedAtTheSameTime() {
         val photo = photo()
-        val opening = AtomicBoolean(true)
-        PoseDetector(
-            context = instrumentation.targetContext,
-            useGpu = false,
-            onResult = { _, landmarks, _ -> results.offer(Result.success(landmarks.size)) },
-            onError = { results.offer(Result.failure(it)) },
-        ).use { running ->
-            val opener = thread {
-                repeat(25) { PoseDetector(instrumentation.targetContext, useGpu = false, { _, _, _ -> }, {}).close() }
-                opening.set(false)
+        val found = ConcurrentLinkedQueue<Result<Int>>()
+        val openers = List(3) {
+            thread {
+                repeat(12) {
+                    val results = ArrayBlockingQueue<Result<Int>>(1)
+                    val result = runCatching {
+                        PoseDetector(
+                            context = instrumentation.targetContext,
+                            useGpu = false,
+                            onResult = { _, landmarks, _ -> results.offer(Result.success(landmarks.size)) },
+                            onError = { results.offer(Result.failure(it)) },
+                        ).use { detector ->
+                            detector.detect(photo, timestampMillis = 1)
+                            checkNotNull(results.poll(30, TimeUnit.SECONDS)) { "No result" }.getOrThrow()
+                        }
+                    }
+                    found += result
+                }
             }
-            var timestamp = 0L
-            while (opening.get()) {
-                running.detect(photo, ++timestamp)
-                val found = results.poll(30, TimeUnit.SECONDS)
-                assertEquals("Frame $timestamp", 33, checkNotNull(found).getOrThrow())
-            }
-            opener.join()
         }
+        openers.forEach { it.join() }
+        assertEquals(List(36) { 33 }, found.map { it.getOrThrow() })
     }
 
     @Test
