@@ -18,6 +18,8 @@ android {
         versionCode = 10
         versionName = "0.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Bài nào treo thì báo hỏng kèm chỗ đang đứng, thay vì giữ máy ảo tới hết giờ.
+        testInstrumentationRunnerArguments["timeout_msec"] = "120000"
         // Khớp với các ABI mà lõi Rust được build, để máy 32-bit không cài nhầm bản thiếu thư viện.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
