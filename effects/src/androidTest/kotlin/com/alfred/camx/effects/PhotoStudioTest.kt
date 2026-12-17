@@ -136,6 +136,25 @@ class PhotoStudioTest {
     }
 
     @Test
+    fun keepPictures() {
+        val people = look(portrait)
+        keep(portrait, "e0")
+        val skin = Skin(0.7f, 0.3f, 0.35f, 0.6f)
+        keep(render(portrait, people, Look(PortraitLook(skin = skin))), "e1skin")
+        for (style in listOf(MakeupStyle.NATURAL, MakeupStyle.CLASSIC, MakeupStyle.SMOKY)) {
+            keep(render(portrait, people, Look(PortraitLook(Backdrop.DISC, skin = Skin(0.4f), makeup = style.makeup))), "e2$style")
+        }
+        keep(render(portrait, people, Look(PortraitLook(shape = FaceShape(1f, 1f)))), "e3shape")
+        keep(render(portrait, people, Look(PortraitLook(light = PortraitLight.STAGE))), "e4stage")
+        keep(render(portrait, people, Look(PortraitLook(light = PortraitLight.RIM))), "e5rim")
+        keep(render(portrait, people, Look(PortraitLook(Backdrop.WALL))), "e6wall")
+        val far = look(body)
+        keep(render(body, far, Look(PortraitLook(Backdrop.SWIRL))), "e7swirl")
+        keep(render(body, far, Look(filter = Filter.PLANET)), "e8planet")
+        keep(render(body, far, Look(filter = Filter.KEEP_PERSON_COLOR)), "e9pop")
+    }
+
+    @Test
     fun joinsSeveralShots() {
         val people = look(body)
         val mirrored = Bitmap.createBitmap(
@@ -149,5 +168,17 @@ class PhotoStudioTest {
             val double = studio.doubleExposure(body, checkNotNull(people.mask), mirrored)
             assertTrue("nền phải là giấy trắng", change(body, people, double).second > 10f)
         }
+    }
+}
+
+/** Chỉ ở nhánh xem thử. */
+internal fun keep(bitmap: android.graphics.Bitmap, name: String, width: Int = 420) {
+    val i = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+    val soft = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+    val small = android.graphics.Bitmap.createScaledBitmap(soft, width, width * soft.height / soft.width, true)
+    val file = java.io.File(i.targetContext.getExternalFilesDir(null), "$name.jpg")
+    file.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+    for (c in listOf("mkdir -p /data/local/tmp/keep", "cp ${file.path} /data/local/tmp/keep/$name.jpg")) {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand(c)).use { it.readBytes() }
     }
 }

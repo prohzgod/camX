@@ -68,6 +68,8 @@ class ModesTest {
         assertFalse("Hiệu ứng hỏng ở ${state.modes}", state.modes.effectsBroken)
     }
 
+    private fun shot() = checkNotNull(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+
     private fun press() = compose.runOnUiThread { viewModel.onShutter() }
 
     /** Quay chừng này giây rồi trả về video đã lưu. */
@@ -75,6 +77,7 @@ class ModesTest {
         press()
         compose.waitUntil(TIMEOUT_MILLIS) { viewModel.recording.value?.started == true }
         Thread.sleep(millis)
+        keep(shot(), "c${state.modes.video.style}", 300)
         press()
         compose.waitUntil(TIMEOUT_MILLIS) { viewModel.recording.value == null }
         assertEquals(null, state.error?.let(compose.activity::getString))
@@ -107,8 +110,14 @@ class ModesTest {
             compose.waitForIdle()
             waitUntilReady()
             compose.onNode(hasText(name) and isSelectable()).assertIsSelected()
+            Thread.sleep(2500)
+            keep(shot(), "a${mode.ordinal}$mode", 360)
         }
-        for (creative in Creative.entries) switch { it.copy(mode = CaptureMode.CREATIVE, creative = creative) }
+        for (creative in Creative.entries) {
+            switch { it.copy(mode = CaptureMode.CREATIVE, creative = creative) }
+            Thread.sleep(1500)
+            keep(shot(), "b$creative", 300)
+        }
     }
 
     @Test
@@ -189,5 +198,17 @@ class ModesTest {
 
     private companion object {
         const val TIMEOUT_MILLIS = 60_000L
+    }
+}
+
+/** Chỉ ở nhánh xem thử. */
+internal fun keep(bitmap: android.graphics.Bitmap, name: String, width: Int = 420) {
+    val i = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+    val soft = bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+    val small = android.graphics.Bitmap.createScaledBitmap(soft, width, width * soft.height / soft.width, true)
+    val file = java.io.File(i.targetContext.getExternalFilesDir(null), "$name.jpg")
+    file.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+    for (c in listOf("mkdir -p /data/local/tmp/keep", "cp ${file.path} /data/local/tmp/keep/$name.jpg")) {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(i.uiAutomation.executeShellCommand(c)).use { it.readBytes() }
     }
 }
