@@ -10,6 +10,7 @@ import com.alfred.camx.effects.Cutout
 import com.alfred.camx.effects.LiveEffects
 import com.alfred.camx.effects.Look
 import com.alfred.camx.effects.PhotoStudio
+import com.alfred.camx.effects.changes
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
