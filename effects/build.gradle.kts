@@ -23,6 +23,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    androidResources {
+        // APK test của module này chứa luôn các model, mà model nén lại thì không mở thẳng được.
+        noCompress += "task"
+    }
 }
 
 dependencies {
