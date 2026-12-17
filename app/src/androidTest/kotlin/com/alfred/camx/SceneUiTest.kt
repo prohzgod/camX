@@ -4,7 +4,7 @@ import android.Manifest
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -198,7 +198,7 @@ class SceneUiTest {
             compose.onNodeWithContentDescription(compose.activity.getString(kindNames.getValue(kind))).performClick()
             assertEquals("Turned", kind, chosen)
         }
-        show { Row { for (kind in kinds) CompositionIcon(kind, Color.White, Modifier.testTag(kind.name)) } }
+        show { Column { for (kind in kinds) CompositionIcon(kind, Color.White, Modifier.testTag(kind.name)) } }
         val drawn = kinds.map { kind ->
             val icon = compose.onNodeWithTag(kind.name).captureToImage().toPixelMap()
             (0 until icon.height).map { y -> (0 until icon.width).map { x -> icon[x, y].alpha > 0.5f && icon[x, y].red > 0.5f } }
