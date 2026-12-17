@@ -18,6 +18,7 @@
     <string name="analysis_rate">%1$s · %2$.0f fps</string>
     <string name="analysis_latency">Trễ %1$.0f ms · 95%% dưới %2$.0f ms</string>
     <string name="analysis_no_person">Chưa thấy người</string>
+    <string name="analysis_scene">Bố cục cảnh: %1$.0f ms</string>
     <string name="analysis_thermal">Mức nhiệt %1$d trên 6</string>
     <string name="analysis_stages">Camera %1$.0f · chuẩn bị %2$.0f · model %3$.0f · vẽ %4$.0f ms</string>
     <string name="guide_good">Bố cục ổn</string>
@@ -98,6 +99,26 @@
     <string name="tip_straighten_leg">Đứng thẳng chân %1$s, dồn người vào đó</string>
     <string name="tip_tuck_leg">Co chân %1$s lại</string>
     <string name="tip_extend_leg">Duỗi chân %1$s ra trước</string>
+    <string name="scenes">Gợi ý bố cục cảnh</string>
+    <string name="scenes_note">Khi trong khung không có người</string>
+    <string name="scene_leading_lines">Đường dẫn</string>
+    <string name="scene_parallel_lines">Song song</string>
+    <string name="scene_reflection">Phản chiếu</string>
+    <string name="scene_symmetry">Đối xứng</string>
+    <string name="scene_golden_ratio">Tỉ lệ vàng</string>
+    <!-- %1$s là scene_goal_dot hoặc scene_goal_line. -->
+    <string name="scene_pan_left">Xoay máy sang trái, %1$s</string>
+    <string name="scene_pan_right">Xoay máy sang phải, %1$s</string>
+    <string name="scene_tilt_up">Ngẩng máy lên, %1$s</string>
+    <string name="scene_tilt_down">Chúc máy xuống, %1$s</string>
+    <string name="scene_goal_dot">đưa chấm vào vòng tròn</string>
+    <string name="scene_goal_line">cho hai đường trùng nhau</string>
+    <string name="scene_face_squarely">Đứng thẳng trước mặt tường để các đường hết xiên</string>
+    <string name="scene_leading_lines_ready">Đúng chỗ rồi. Hạ máy thấp thì đường dẫn càng sâu.</string>
+    <string name="scene_parallel_lines_ready">Các đường đã ngay ngắn, chụp được rồi</string>
+    <string name="scene_reflection_ready">Đúng chỗ rồi. Hạ máy sát mặt nước thì bóng càng rõ.</string>
+    <string name="scene_symmetry_ready">Hai bên đã cân, chụp được rồi</string>
+    <string name="scene_golden_ratio_ready">Đúng điểm vàng, chụp được rồi</string>
     <string name="auto_shutter_waiting">Sẽ tự chụp khi bố cục ổn</string>
     <string name="auto_shutter_counting">Đẹp rồi, giữ nguyên dáng</string>
     <string name="one_decimal">%1$.1f</string>

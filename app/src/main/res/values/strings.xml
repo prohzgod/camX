@@ -19,6 +19,7 @@
     <string name="analysis_rate">%1$s · %2$.0f fps</string>
     <string name="analysis_latency">Delay %1$.0f ms · 95%% under %2$.0f ms</string>
     <string name="analysis_no_person">No person in view</string>
+    <string name="analysis_scene">Scene: %1$.0f ms</string>
     <string name="analysis_thermal">Heat level %1$d of 6</string>
     <string name="analysis_stages">Camera %1$.0f · prepare %2$.0f · model %3$.0f · draw %4$.0f ms</string>
     <string name="guide_good">Framing looks good</string>
@@ -99,6 +100,26 @@
     <string name="tip_straighten_leg">Straighten the %1$s leg, weight on it</string>
     <string name="tip_tuck_leg">Tuck the %1$s leg in</string>
     <string name="tip_extend_leg">Stretch the %1$s leg forward</string>
+    <string name="scenes">Scene composition tips</string>
+    <string name="scenes_note">When nobody is in the frame</string>
+    <string name="scene_leading_lines">Leading lines</string>
+    <string name="scene_parallel_lines">Parallel lines</string>
+    <string name="scene_reflection">Reflection</string>
+    <string name="scene_symmetry">Symmetry</string>
+    <string name="scene_golden_ratio">Golden ratio</string>
+    <!-- %1$s is scene_goal_dot or scene_goal_line. -->
+    <string name="scene_pan_left">Turn the camera left %1$s</string>
+    <string name="scene_pan_right">Turn the camera right %1$s</string>
+    <string name="scene_tilt_up">Tilt the camera up %1$s</string>
+    <string name="scene_tilt_down">Tilt the camera down %1$s</string>
+    <string name="scene_goal_dot">to bring the dot into the circle</string>
+    <string name="scene_goal_line">until the two lines meet</string>
+    <string name="scene_face_squarely">Stand square to the wall so the lines stop slanting</string>
+    <string name="scene_leading_lines_ready">Lined up. A lower angle makes the lines deeper.</string>
+    <string name="scene_parallel_lines_ready">The lines are straight, take the shot</string>
+    <string name="scene_reflection_ready">Lined up. Get close to the water for a clearer reflection.</string>
+    <string name="scene_symmetry_ready">Both sides are balanced, take the shot</string>
+    <string name="scene_golden_ratio_ready">Right on the golden point, take the shot</string>
     <string name="auto_shutter_waiting">Shoots when framing looks good</string>
     <string name="auto_shutter_counting">Looks good, hold that pose</string>
     <string name="one_decimal">%1$.1f</string>

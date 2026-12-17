@@ -76,15 +76,16 @@ private fun DrawScope.drawSkeleton(frame: PoseFrame, mirrored: Boolean) {
 
 /** Số đo để thử nghiệm: nơi chạy model, nhịp, độ trễ từng khâu và nhiệt. */
 @Composable
-fun AnalysisPanel(status: StateFlow<AnalysisStatus>, modifier: Modifier = Modifier) {
+fun AnalysisPanel(status: StateFlow<AnalysisStatus>, sceneMillis: StateFlow<Float?>, modifier: Modifier = Modifier) {
     val current by status.collectAsStateWithLifecycle()
+    val scene by sceneMillis.collectAsStateWithLifecycle()
     Column(
         modifier = modifier
             .padding(8.dp)
             .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        for (line in statusLines(current)) {
+        for (line in statusLines(current) + listOfNotNull(scene?.let { stringResource(R.string.analysis_scene, it) })) {
             Text(text = line, color = Color.White, style = MaterialTheme.typography.labelMedium)
         }
     }

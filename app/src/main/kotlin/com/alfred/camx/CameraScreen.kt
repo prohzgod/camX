@@ -178,6 +178,7 @@ private fun Viewfinder(
             ThirdsGrid(Modifier.fillMaxSize())
             LevelLine(viewModel.tilt, state.quarterTurn, Modifier.fillMaxSize())
         }
+        Scenery(viewModel, Modifier.fillMaxSize())
         PickedPose(viewModel, state, Modifier.fillMaxSize())
         if (state.settings.measurements) {
             SkeletonOverlay(
@@ -190,7 +191,7 @@ private fun Viewfinder(
         ViewfinderGestures(viewModel, Modifier.fillMaxSize())
         FocusControls(viewModel, state.exposureRange, state.quarterTurn, Modifier.fillMaxSize())
         if (state.settings.measurements) {
-            AnalysisPanel(viewModel.analysisStatus, Modifier.align(Alignment.TopStart))
+            AnalysisPanel(viewModel.analysisStatus, viewModel.sceneMillis, Modifier.align(Alignment.TopStart))
         }
         GuidanceInFrame(viewModel, state, Modifier.fillMaxSize())
         if (zoomInside && state.ready) {
@@ -202,9 +203,31 @@ private fun Viewfinder(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
             )
         }
+        SceneChoice(
+            viewModel = viewModel,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 8.dp, end = 80.dp, bottom = if (zoomInside) 66.dp else 8.dp),
+        )
         if (state.ready) PoseColumn(viewModel, state, showToggle = zoomInside, onBrowsePoses, Modifier.fillMaxSize())
         ShutterBlink(state.shots, Modifier.fillMaxSize())
     }
+}
+
+/** Bố cục của cảnh, và rung nhẹ một cái khi đã ngắm đúng chỗ. */
+@Composable
+private fun Scenery(viewModel: CameraViewModel, modifier: Modifier) {
+    val scene by viewModel.scene.collectAsStateWithLifecycle()
+    val aligned = scene?.advice?.aligned == true
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(aligned) { if (aligned) haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    scene?.let { SceneOverlay(it, modifier) }
+}
+
+@Composable
+private fun SceneChoice(viewModel: CameraViewModel, modifier: Modifier) {
+    val scene by viewModel.scene.collectAsStateWithLifecycle()
+    scene?.let { SceneKinds(it.advice, viewModel::chooseComposition, modifier) }
 }
 
 /** Bóng của dáng đã chọn, và rung nhẹ một cái khi người mẫu vừa khớp dáng. */

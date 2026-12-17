@@ -172,6 +172,13 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
             Toggle(stringResource(R.string.grid), state.settings.grid) { on ->
                 viewModel.updateSettings { it.copy(grid = on) }
             }
+            Toggle(
+                title = stringResource(R.string.scenes),
+                checked = state.settings.scenes,
+                note = stringResource(R.string.scenes_note),
+            ) { on ->
+                viewModel.updateSettings { it.copy(scenes = on) }
+            }
             Toggle(stringResource(R.string.auto_face), state.settings.autoFace) { on ->
                 viewModel.updateSettings { it.copy(autoFace = on) }
             }

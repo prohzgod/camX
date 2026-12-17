@@ -90,6 +90,7 @@ private fun GuidanceMessage(
     val counting by remember { derivedStateOf { progress > 0f } }
     val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
     val pose by viewModel.poseProgress.collectAsStateWithLifecycle()
+    val scene by viewModel.scene.collectAsStateWithLifecycle()
     val fix = (guidance as? Guidance.Fix)?.suggestion
     val matched = choice.picked != null && pose?.matched == true
     // Lỗi của người cầm máy được nhắc trước, vì sửa xong thì khung hình mới đúng để so dáng.
@@ -99,11 +100,17 @@ private fun GuidanceMessage(
         fix != null -> stringResource(fix.text)
         matched -> stringResource(R.string.pose_matched)
         choice.picked != null -> pose?.tip?.let { poseTipText(it) } ?: stringResource(R.string.pose_need_body)
+        scene != null -> scene?.advice?.let { sceneAdviceText(it) }.orEmpty()
         state.autoShutter -> stringResource(R.string.auto_shutter_waiting)
         guidance == Guidance.Good -> stringResource(R.string.guide_good)
         else -> return
     }
-    val positive = state.countdown == 0 && fix == null && (counting || matched || (choice.picked == null && guidance == Guidance.Good && !state.autoShutter))
+    val framed = when {
+        choice.picked != null -> matched
+        scene != null -> scene?.advice?.aligned == true
+        else -> guidance == Guidance.Good && !state.autoShutter
+    }
+    val positive = state.countdown == 0 && fix == null && (counting || framed)
 
     Row(
         modifier = modifier.padding(horizontal = 18.dp),

@@ -44,6 +44,15 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     /** Khung xương mới nhất, null khi không thấy người. */
     val pose: StateFlow<PoseFrame?> = _pose.asStateFlow()
 
+    private val _scene = MutableStateFlow<SceneFrame?>(null)
+
+    /** Khung hình thu nhỏ để tìm bố cục của cảnh, chỉ có khi [sceneWanted]. */
+    val scene: StateFlow<SceneFrame?> = _scene.asStateFlow()
+
+    /** Đang cần phân tích cảnh. Có người trong khung thì không cần, nên tắt đi cho nhẹ. */
+    @Volatile
+    var sceneWanted = false
+
     private val _status = MutableStateFlow<AnalysisStatus>(AnalysisStatus.Starting)
     val status: StateFlow<AnalysisStatus> = _status.asStateFlow()
 
@@ -52,6 +61,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     private var buffer: Bitmap? = null
     private val upright = UprightBitmap()
     private var lastTimestampMillis = 0L
+    private var lastSceneNanos = 0L
 
     @Volatile
     private var onGpu = false
@@ -82,6 +92,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         tracker.reset()
         lastPublishedNanos = 0
         _pose.value = null
+        _scene.value = null
         _status.value = AnalysisStatus.Starting
     }
 
@@ -115,6 +126,11 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val rotation = frame.imageInfo.rotationDegrees
         val bitmap = upright.rotate(frame.copyToBuffer(), rotation)
         val brightness = BrightnessMap.from(bitmap)
+        val photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360)
+        if (sceneWanted && arrivedAt - lastSceneNanos >= SCENE_EVERY_NANOS) {
+            lastSceneNanos = arrivedAt
+            _scene.value = SceneFrame(SceneImage.from(bitmap), photoToPreviewDegrees)
+        }
         lastTimestampMillis = maxOf(SystemClock.uptimeMillis(), lastTimestampMillis + 1)
         val now = System.nanoTime()
         pending.set(
@@ -123,7 +139,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 capturedAtNanos = captureTimeNanos(sensorNanos, now, SystemClock.elapsedRealtimeNanos()),
                 arrivedAtNanos = arrivedAt,
                 sentAtNanos = now,
-                photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360),
+                photoToPreviewDegrees = photoToPreviewDegrees,
                 aspectRatio = bitmap.width.toFloat() / bitmap.height,
                 brightness = brightness,
             ),
@@ -256,6 +272,9 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
 
     private companion object {
         const val TAG = "CamXPose"
+
+        /** Cảnh không cử động, nên khoảng ba lần mỗi giây là đủ theo kịp tay người xoay máy. */
+        const val SCENE_EVERY_NANOS = 300_000_000L
         const val STUCK_AFTER_NANOS = 2_000_000_000L
         const val PUBLISH_EVERY_NANOS = 2_000_000_000L
     }

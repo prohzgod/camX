@@ -31,6 +31,9 @@ import com.alfred.camx.guidance.PoseProgress
 import com.alfred.camx.guidance.PoseSuggester
 import com.alfred.camx.guidance.Scene
 import com.alfred.camx.guidance.TiltMeter
+import com.alfred.camx.guidance.scene.CompositionKind
+import com.alfred.camx.guidance.scene.SceneCoach
+import com.alfred.camx.guidance.scene.findCompositions
 import com.alfred.camx.pose.FavoritePoses
 import com.alfred.camx.stamp.StampedCopy
 import java.io.IOException
@@ -42,6 +45,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,10 +96,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     /** Null cho tới khi đọc xong thư viện dáng. */
     private var suggester: PoseSuggester? = null
     private val coach = PoseCoach()
+    private val sceneCoach = SceneCoach()
     private var guidanceJob: Job? = null
+    private var sceneJob: Job? = null
     private var countdownJob: Job? = null
     private var focusTimeoutJob: Job? = null
     private var locationJob: Job? = null
+
+    /** Lần cuối thấy người trong khung. */
+    private var personSeenNanos = 0L
 
     /** Vị trí gần nhất, lấy sẵn để lúc bấm chụp không phải chờ. */
     private var lastLocation: Location? = null
@@ -132,6 +142,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _poseChoice = MutableStateFlow(PoseChoice())
     val poseChoice: StateFlow<PoseChoice> = _poseChoice.asStateFlow()
+
+    /** Gợi ý cho cảnh không có người. Null khi có người, đang dùng camera trước, hoặc cảnh không có bố cục nào rõ. */
+    private val _scene = MutableStateFlow<SceneView?>(null)
+    val scene: StateFlow<SceneView?> = _scene.asStateFlow()
+
+    /** Lần tìm bố cục gần nhất mất bao lâu, để xem trong bảng số đo. */
+    private val _sceneMillis = MutableStateFlow<Float?>(null)
+    val sceneMillis: StateFlow<Float?> = _sceneMillis.asStateFlow()
 
     private val _poseLibrary = MutableStateFlow<List<ModelPose>>(emptyList())
     val poseLibrary: StateFlow<List<ModelPose>> = _poseLibrary.asStateFlow()
@@ -284,6 +302,40 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _poseChoice.update { it.copy(picked = pose) }
     }
 
+    fun chooseComposition(kind: CompositionKind) = sceneCoach.choose(kind)
+
+    /** Có người, hoặc đã chọn dáng và đang chờ người mẫu, thì không nói chuyện phong cảnh. */
+    private fun wantsScene(person: Person?, now: Long): Boolean {
+        if (person != null) personSeenNanos = now
+        val state = _state.value
+        return state.ready &&
+            state.settings.scenes &&
+            state.lens == Lens.BACK &&
+            analysisStatus.value !is AnalysisStatus.Overheated &&
+            _poseChoice.value.picked == null &&
+            now - personSeenNanos > ALONE_AFTER_NANOS
+    }
+
+    private fun watchScene(wanted: Boolean) {
+        if (wanted == analyzer.sceneWanted) return
+        analyzer.sceneWanted = wanted
+        if (!wanted) {
+            sceneCoach.reset()
+            _scene.value = null
+            _sceneMillis.value = null
+        }
+    }
+
+    private suspend fun followScene() = analyzer.scene.filterNotNull().collectLatest { frame ->
+        val started = System.nanoTime()
+        val found = withContext(Dispatchers.Default) { findCompositions(frame.image) }
+        _sceneMillis.value = (System.nanoTime() - started) / 1e6f
+        // Trong lúc tìm, có thể đã có người bước vào khung.
+        if (!analyzer.sceneWanted) return@collectLatest
+        _scene.value = sceneCoach.update(found, System.nanoTime())
+            ?.let { SceneView(it, frame.photoToPreviewDegrees, frame.image.aspectRatio) }
+    }
+
     fun setFavorite(id: String, favorite: Boolean) {
         favoriteStore.set(id, favorite)
         _favorites.update { if (favorite) it + id else it - id }
@@ -381,6 +433,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     /** Gọi khi màn hình camera hiện ra, đi cùng [onScreenStopped]. */
     fun onScreenStarted() {
         followLocation()
+        sceneJob?.cancel()
+        sceneJob = viewModelScope.launch { followScene() }
         guidanceJob?.cancel()
         guidanceJob = viewModelScope.launch {
             val engine = GuidanceEngine()
@@ -396,12 +450,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                     now,
                 )
                 followPose(person?.figure()?.figure, now)
+                watchScene(wantsScene(person, now))
                 face = person?.head?.let { faceOnPreview(it, frame, mirrored = state.lens == Lens.FRONT) }
                 if (state.ready) followFace(now)
                 if (state.ready && state.autoShutter && !state.capturing && state.countdown == 0) {
                     // Đã chọn dáng thì phải đúng cả dáng mới tự chụp.
                     val posed = _poseChoice.value.picked == null || _poseProgress.value?.matched == true
-                    val progress = autoShutter.update(_guidance.value == Guidance.Good && posed, now)
+                    val framed = _guidance.value == Guidance.Good ||
+                        (_guidance.value == Guidance.None && _scene.value?.advice?.aligned == true)
+                    val progress = autoShutter.update(framed && posed, now)
                     _autoProgress.value = if (progress < 1f) progress else 0f
                     if (progress == 1f) takePhoto()
                 }
@@ -413,6 +470,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun onScreenStopped() {
         locationJob?.cancel()
         guidanceJob?.cancel()
+        sceneJob?.cancel()
+        watchScene(wanted = false)
         _guidance.value = Guidance.None
         _autoProgress.value = 0f
         resetControls()
@@ -456,6 +515,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         const val TAG = "CamX"
         const val GUIDANCE_INTERVAL_MILLIS = 100L
         const val STALE_AFTER_NANOS = 1_000_000_000L
+
+        /** Người mẫu bị che một chút thì chưa vội chuyển sang gợi ý cảnh. */
+        const val ALONE_AFTER_NANOS = 1_200_000_000L
         const val LOCATION_INTERVAL_MILLIS = 60_000L
         const val FOCUS_TIMEOUT_MILLIS = 5_000L
         const val BRIGHTEN_EV = 1f

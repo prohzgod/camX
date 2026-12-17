@@ -44,7 +44,7 @@ Việc quay người mẫu chạy song song từ tuần 5, để tuần 7 đã c
 | 2. Nhận diện dáng | 2–3 | MediaPipe trên GPU, vẽ khung xương, đo độ trễ và nhiệt | 95% khung xương vẽ ra trễ dưới 120 ms |
 | 3. Gợi ý bố cục | 4 | 5 luật, thứ tự ưu tiên, câu gợi ý, cảm biến nghiêng máy. Màn chụp: lấy nét, chỉnh sáng, zoom, hẹn giờ, tự chụp, màu chủ đề | 5 người thử hiểu gợi ý mà không cần giải thích |
 | 4. Chỉnh sửa ảnh | 5–6 | Cắt, xoay, ghép, ánh sáng, chi tiết, bộ lọc màu có sẵn và tự tạo, dấu CamX, xử lý bằng Rust. Tiếng Việt và tiếng Anh | Xuất ảnh 12 MP dưới 800 ms, khớp bộ ảnh chuẩn |
-| 5. Dáng mẫu | 7–9 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, công cụ chấm điểm và sửa nhãn | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
+| 5. Dáng mẫu và cảnh | 7–9 | Quy trình tạo dáng, so khớp, vẽ bóng dáng, kho dáng có đánh dấu yêu thích, nhận diện bố cục cảnh | Đủ 200 dáng, và 60% người chấm chọn ảnh có gợi ý |
 | 6. Beta | 10 | Phát hành thử trên Play, thu lỗi, sửa theo phản hồi | 20 người dùng thử, 99% phiên không crash |
 
 **Sau beta:** nếu dùng tài khoản Play cá nhân tạo sau ngày 13/11/2023, Google yêu cầu [ít nhất 12 người thử liên tục 14 ngày](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) trước khi được xin phát hành chính thức. Vì vậy ngày lên Play sớm nhất là khoảng 2 tuần sau khi beta bắt đầu.
@@ -115,6 +115,22 @@ Các bước 1 đến 4 và bước 7 chạy tự động bằng script Python. 
 ### Cách app chọn dáng
 
 App lọc theo cỡ khung và cảnh, so góc khớp hiện tại với các dáng còn lại, rồi chọn 3 dáng vừa đẹp vừa dễ chuyển sang từ tư thế đang đứng. Khi người dùng chọn một dáng, app vẽ bóng dáng lên preview và nhắc khớp lệch nhiều nhất trước.
+
+Dáng người dùng đánh dấu yêu thích được xếp lên trước. Bản 0.7.0 có 134 dáng: 80 dáng từ COCO và 54 dáng yêu thích đo từ ảnh mẫu do chủ dự án chọn.
+
+## Nhận diện bố cục cảnh
+
+Khi không có người trong khung, app tìm bố cục của cảnh và chỉ cách ngắm. Không dùng thêm model: khung hình thu nhỏ còn cạnh dài khoảng 240 tới 320 pixel, rồi tìm bằng hình học, khoảng ba lần mỗi giây. Mã nằm ở `guidance/.../scene`.
+
+| Bố cục | Máy nhận ra bằng cách nào | Gợi ý |
+| --- | --- | --- |
+| Đường dẫn | Nhiều đường xiên cùng chạy về một điểm, từ hai phía trở lên | Đưa điểm tụ vào giữa hoặc vào đường tỉ lệ vàng |
+| Song song | Phần lớn các đường cùng một hướng và trải rộng | Đứng thẳng trước mặt tường cho đường hết xiên |
+| Phản chiếu | Nửa dưới khớp với nửa trên lật ngược, ở cả gần và xa mép nước | Đưa mép nước vào giữa hoặc vào đường tỉ lệ vàng |
+| Đối xứng | Nửa trái khớp với nửa phải lật ngược | Đưa trục vào chính giữa |
+| Tỉ lệ vàng | Một chủ thể nổi hẳn, hoặc một đường chân trời | Đưa chủ thể vào mắt đường xoắn ốc, chân trời vào đường 0,382 hoặc 0,618 |
+
+Thuật toán được chỉnh trên khoảng 190 ảnh, gồm ảnh kiến trúc, hành lang, phong cảnh, biển và ảnh phản chiếu dựng thêm. Các ảnh đó không nằm trong repo. Chỗ còn yếu: mặt nước gợn mạnh, đường dẫn cong như lối mòn hay bờ biển, và tường sọc có người đứng trước.
 
 ## Hậu kỳ bằng Rust
 
