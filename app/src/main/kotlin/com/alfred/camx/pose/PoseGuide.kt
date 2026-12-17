@@ -1,6 +1,10 @@
 package com.alfred.camx.pose
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -42,7 +47,9 @@ import com.alfred.camx.guidance.outline.towards
 import com.alfred.camx.guidance.scene.StageAdvice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 const val POSE_GUIDE_TAG = "pose_guide"
 
@@ -83,6 +90,24 @@ fun PoseGuide(
     var travelled by remember { mutableFloatStateOf(0f) }
     var settledGoal by remember { mutableStateOf<ModelPose?>(null) }
     val latestShape by rememberUpdatedState(shape)
+    val latestGoal by rememberUpdatedState(goal)
+    // null khi chưa biết đặt ở đâu.
+    var slide by remember { mutableStateOf<Animatable<Float, AnimationVector1D>?>(null) }
+
+    // Chạy theo thời gian chứ không theo khung hình mới, vì lúc chưa có ai trong khung thì không có khung hình nào cả.
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            follower.see(frame)
+            follower.anchor.standingX(latestShape.fit(latestGoal.figure), place, (frame?.photoFrame() ?: lastPhoto).aspectRatio)
+        }.collect { wanted ->
+            val moving = slide
+            when {
+                moving == null -> slide = Animatable(wanted)
+                // Bỏ qua các dao động nhỏ, để viền đứng yên và màn hình không phải vẽ lại liên tục.
+                abs(wanted - moving.targetValue) > STEADY -> launch { moving.animateTo(wanted, spring(stiffness = Spring.StiffnessLow)) }
+            }
+        }
+    }
 
     LaunchedEffect(goal) {
         follower.see(pose.value)
@@ -111,9 +136,10 @@ fun PoseGuide(
 
     Canvas(modifier.testTag(POSE_GUIDE_TAG).graphicsLayer().clipToBounds()) {
         val drawn = outline ?: return@Canvas
-        val photoFrame = frame?.let { PhotoFrame(it.photoToPreviewDegrees, it.aspectRatio) } ?: lastPhoto
+        val x = slide?.value ?: return@Canvas
+        val photoFrame = frame?.photoFrame() ?: lastPhoto
         follower.see(frame)
-        val target = follower.anchor.place(shape.fit(goal.figure), place, photoFrame.aspectRatio)
+        val target = follower.anchor.place(shape.fit(goal.figure), x)
         val person = follower.anchor.person ?: target
         val origin = person.origin + (target.origin - person.origin) * travelled
         val photoHeight = if (photoFrame.photoToPreviewDegrees % 180 == 0) size.height else size.width
@@ -132,6 +158,11 @@ fun PoseGuide(
 
 private const val HOLD_SECONDS = 0.35f
 private const val MORPH_SECONDS = 0.9f
+
+/** Viền chỉ dịch khi chỗ đứng đổi quá mức này, tính theo chiều cao ảnh. */
+private const val STEADY = 0.01f
+
+private fun PoseFrame.photoFrame() = PhotoFrame(photoToPreviewDegrees, aspectRatio)
 
 /** Theo dõi người trong khung. Canvas có thể vẽ lại cùng một khung hình, lúc đó không được tính thêm lần nữa. */
 private class Follower {

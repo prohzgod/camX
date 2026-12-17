@@ -172,7 +172,7 @@ class OutlineTest {
     @Test
     fun theGuideStandsOnTheGroundWhereTheCompositionWantsIt() {
         val anchor = GuideAnchor()
-        val waiting = anchor.place(person, StageAdvice(CompositionKind.LEADING_LINES, 0.5f, byHead = false, null, false), ASPECT)
+        val waiting = anchor.stand(person, StageAdvice(CompositionKind.LEADING_LINES, 0.5f, byHead = false, null, false))
         assertEquals(0.375f, waiting.origin.x, 0.001f)
         assertNull(anchor.person)
 
@@ -181,14 +181,16 @@ class OutlineTest {
         val ground = seen.origin.y + 1.65f * seen.torso
         val crouched = person.left.copy(ankle = Vec(0.27f, 1.2f))
         val goal = Figure(crouched, crouched, person.face, 0f)
-        val here = placed.place(goal, null, ASPECT)
+        val here = placed.stand(goal, null)
         assertEquals(seen.origin.x, here.origin.x, 0.001f)
         assertEquals(ground, here.origin.y + 1.2f * here.torso, 0.001f)
 
         val byFace = GuideAnchor().apply { see(seen) }
-            .place(Figure(person.left, person.right, Vec(0.3f, -1.4f), 0.3f), StageAdvice(CompositionKind.GOLDEN_RATIO, 0.2764f, byHead = true, null, false), ASPECT)
+            .stand(Figure(person.left, person.right, Vec(0.3f, -1.4f), 0.3f), StageAdvice(CompositionKind.GOLDEN_RATIO, 0.2764f, byHead = true, null, false))
         assertEquals(0.2764f * ASPECT, byFace.origin.x + 0.3f * byFace.torso, 0.001f)
     }
+
+    private fun GuideAnchor.stand(goal: Figure, stage: StageAdvice?) = place(goal, standingX(goal, stage, ASPECT))
 
     private companion object {
         const val ASPECT = 0.75f
