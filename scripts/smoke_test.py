@@ -124,7 +124,7 @@ def check_tall_screen(directory: Path) -> None:
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     tap(wait_for_button("Chụp ảnh"))
-    last_photo = wait_for_button("Mở ảnh vừa chụp")
+    wait_for_button("Mở ảnh vừa chụp")
     frame = wait_for("khung hình", lambda: find_bounds("Khung hình. Chạm để lấy nét, giữ để khóa."))
     zoom = wait_for("nút zoom", lambda: find_bounds("Zoom 2"))
     shutter = wait_for("nút chụp", lambda: find_bounds("Chụp ảnh"))
@@ -137,7 +137,8 @@ def check_tall_screen(directory: Path) -> None:
     (directory / "poses.png").write_bytes(adb("exec-out", "screencap", "-p"))
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
-    tap(last_photo)
+    # Kho dáng trượt xuống hết thì các nút bên dưới mới nhận được cú chạm.
+    tap(wait_for_button("Mở ảnh vừa chụp"))
     for name in ("Bộ lọc", "Ánh sáng", "Chi tiết", "Cắt, xoay", "Ghép", "Đóng dấu"):
         tap(wait_for(f"thẻ {name}", lambda: find_text(name)))
         time.sleep(3)
