@@ -1,47 +1,66 @@
 package com.alfred.camx.pose
 
+import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import com.alfred.camx.guidance.Figure
+import com.alfred.camx.guidance.BodyPart
 import com.alfred.camx.guidance.ModelPose
-import com.alfred.camx.guidance.Side
+import com.alfred.camx.guidance.Vec
+import com.alfred.camx.guidance.outline.BodyShape
+import com.alfred.camx.guidance.outline.PoseOutline
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-private val OUTLINE = Color(0xFF333333)
+/** Vóc dáng dùng để vẽ mọi hình nhỏ. Null cho tới khi dựng xong hình đầu tiên. */
+val LocalBodyShape = staticCompositionLocalOf<BodyShape?> { null }
 
-/** Sau gáy chỉ thấy tóc, nên đầu tô sẫm để phân biệt dáng quay lưng với dáng nhìn vào máy. */
-private val HAIR = Color(0xFF6B6B6B)
+/** Sau gáy chỉ thấy tóc, nên đầu tô xám để phân biệt dáng quay lưng với dáng nhìn vào máy. */
+private val HAIR = Color(0xFF7A7A7A)
+
+private data class ThumbnailKey(val pose: ModelPose, val mirrored: Boolean, val shape: BodyShape)
+
+/** Cuộn kho dáng lên xuống thì không phải vẽ lại từ đầu. Đủ chỗ cho cả thư viện. */
+private val cache = LruCache<ThumbnailKey, PoseOutline>(200)
 
 /** Hình nhỏ của một dáng, vừa khít chỗ được cho. */
 @Composable
 internal fun PoseThumbnail(pose: ModelPose, mirrored: Boolean, modifier: Modifier = Modifier) {
-    // Camera trước hiện hình như soi gương, nên hình nhỏ cũng phải lật theo cho giống bóng.
-    val shown = remember(pose, mirrored) { if (mirrored) pose.mirrored() else pose }
-    val parts = remember(shown) { silhouetteOf(shown.figure, shown.hiddenArms) }
-    val bounds = remember(shown) { FigureBounds(shown.figure) }
-    Canvas(modifier) {
-        val unit = minOf(size.width / bounds.width, size.height / bounds.height)
-        val corner = Offset((size.width - bounds.width * unit) / 2, (size.height - bounds.height * unit) / 2)
-        for (part in parts) {
-            val fill = if (part is SilhouettePart.Head && shown.figure.fromBehind) HAIR else Color.White
-            // Viền tối tách tay khỏi thân, nếu không cả người thành một mảng trắng.
-            for ((color, grow) in listOf(OUTLINE to 1.dp.toPx(), fill to 0f)) {
-                drawPart(part, color, unit, grow) { corner + Offset((it.x - bounds.left) * unit, (it.y - bounds.top) * unit) }
-            }
-        }
+    val shape = LocalBodyShape.current ?: return
+    val key = ThumbnailKey(pose, mirrored, shape)
+    val outline by produceState(cache[key], key) {
+        value = cache[key] ?: withContext(Dispatchers.Default) {
+            // Camera trước hiện hình như soi gương, nên hình nhỏ cũng phải lật theo.
+            shape.inPose(if (mirrored) pose.mirrored() else pose, BodyPart.HEAD.takeIf { pose.figure.fromBehind })
+        }.also { cache.put(key, it) }
     }
-}
+    Canvas(modifier) {
+        val drawn = outline ?: return@Canvas
+        val points = drawn.loops.flatten()
+        if (points.isEmpty()) return@Canvas
+        val (left, right) = points.minOf { it.x } to points.maxOf { it.x }
+        val (top, bottom) = points.minOf { it.y } to points.maxOf { it.y }
+        val stroke = 1.6.dp.toPx()
+        val unit = minOf((size.width - stroke) / (right - left), (size.height - stroke) / (bottom - top))
+        val corner = Offset((size.width - (right - left) * unit) / 2, (size.height - (bottom - top) * unit) / 2)
 
-/** Khung bao quanh cả người, kể cả tóc, bàn tay và bàn chân. Đơn vị là chiều dài thân. */
-private class FigureBounds(figure: Figure) {
-    private val points = Side.entries.map { figure[it] }
-        .flatMap { listOf(it.shoulder, it.elbow, it.wrist, it.hip, it.knee, it.ankle) } + figure.face
-    val left = points.minOf { it.x } - 0.25f
-    val top = points.minOf { it.y } - 0.3f
-    val width = points.maxOf { it.x } + 0.25f - left
-    val height = points.maxOf { it.y } + 0.22f - top
+        fun path(lines: List<List<Vec>>, closed: Boolean) =
+            pathOf(lines, closed) { corner + Offset((it.x - left) * unit, (it.y - top) * unit) }
+        if (drawn.marked.isNotEmpty()) drawPath(path(drawn.marked, closed = true), HAIR)
+        drawPath(path(drawn.loops, closed = true), Color.White, style = Stroke(stroke, join = StrokeJoin.Round))
+        drawPath(
+            path = path(drawn.arms, closed = false),
+            color = Color.White,
+            style = Stroke(stroke * 0.7f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
 }

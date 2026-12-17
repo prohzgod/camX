@@ -6,7 +6,7 @@ class ModelPose(
     val posture: Posture,
     val score: Int,
     val figure: Figure,
-    /** Tay nằm sau thân người, nên bóng phải vẽ nó bên dưới. */
+    /** Tay nằm sau thân người, nên viền dáng không vẽ mép của nó trên thân. */
     val hiddenArms: Set<Side>,
     /** Nằm sẵn trong danh sách yêu thích khi mới cài app. */
     val starter: Boolean = false,

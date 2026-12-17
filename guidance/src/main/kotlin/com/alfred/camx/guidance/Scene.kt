@@ -14,6 +14,8 @@ class Scene(
     val tiltDegrees: Float?,
     val brightness: BrightnessMap?,
     val frontCamera: Boolean,
+    /** Đã có chỗ đứng theo bố cục của cảnh, nên không nhắc thêm về vị trí trái phải nữa. */
+    val staged: Boolean = false,
 )
 
 /**

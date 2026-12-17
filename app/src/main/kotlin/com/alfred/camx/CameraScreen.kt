@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,8 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.camera.Lens
 import com.alfred.camx.editor.EditorActivity
 import com.alfred.camx.guidance.GROUP_SIZE
+import com.alfred.camx.pose.LocalBodyShape
 import com.alfred.camx.pose.PoseGallery
-import com.alfred.camx.pose.PoseGhost
+import com.alfred.camx.pose.PoseGuide
 import com.alfred.camx.pose.PosePicker
 import com.alfred.camx.pose.PoseToggle
 
@@ -63,6 +65,12 @@ private val STRIP_MIN_HEIGHT = 44.dp
 
 @Composable
 fun CameraScreen(viewModel: CameraViewModel) {
+    val shape by viewModel.bodyShape.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalBodyShape provides shape) { CameraContent(viewModel) }
+}
+
+@Composable
+private fun CameraContent(viewModel: CameraViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -214,14 +222,15 @@ private fun Viewfinder(
     }
 }
 
-/** Bố cục của cảnh, và rung nhẹ một cái khi đã ngắm đúng chỗ. */
+/** Bố cục của cảnh, và rung nhẹ một cái khi đã ngắm đúng hoặc người mẫu đã đứng đúng chỗ. */
 @Composable
 private fun Scenery(viewModel: CameraViewModel, modifier: Modifier) {
     val scene by viewModel.scene.collectAsStateWithLifecycle()
-    val aligned = scene?.advice?.aligned == true
+    val stage by viewModel.stage.collectAsStateWithLifecycle()
+    val aligned = stage?.ready ?: (scene?.advice?.aligned == true)
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(aligned) { if (aligned) haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    scene?.let { SceneOverlay(it, modifier) }
+    scene?.let { SceneOverlay(it, stage, modifier) }
 }
 
 @Composable
@@ -230,7 +239,7 @@ private fun SceneChoice(viewModel: CameraViewModel, modifier: Modifier) {
     scene?.let { SceneKinds(it.advice, viewModel::chooseComposition, modifier) }
 }
 
-/** Bóng của dáng đã chọn, và rung nhẹ một cái khi người mẫu vừa khớp dáng. */
+/** Viền của dáng đã chọn, và rung nhẹ một cái khi người mẫu vừa khớp dáng. */
 @Composable
 private fun PickedPose(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifier) {
     val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
@@ -239,7 +248,17 @@ private fun PickedPose(viewModel: CameraViewModel, state: CameraUiState, modifie
     val matched = progress?.matched == true
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(matched) { if (matched) haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    PoseGhost(picked, viewModel.pose, viewModel.poseProgress, mirrored = state.lens == Lens.FRONT, modifier)
+    val shape = LocalBodyShape.current ?: return
+    PoseGuide(
+        goal = picked,
+        shape = shape,
+        pose = viewModel.pose,
+        progress = viewModel.poseProgress,
+        stage = viewModel.stage,
+        photo = viewModel.photo,
+        mirrored = state.lens == Lens.FRONT,
+        modifier = modifier,
+    )
 }
 
 /** Gợi ý dáng ở góc trên bên phải, chỗ ít khi che người. Khung thấp thì bớt một dáng cho vừa. */

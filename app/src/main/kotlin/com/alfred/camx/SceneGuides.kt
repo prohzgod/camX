@@ -39,6 +39,8 @@ import com.alfred.camx.guidance.scene.CompositionKind
 import com.alfred.camx.guidance.scene.Line
 import com.alfred.camx.guidance.scene.SceneAction
 import com.alfred.camx.guidance.scene.SceneAdvice
+import com.alfred.camx.guidance.scene.StageAdvice
+import com.alfred.camx.guidance.scene.StageMove
 import com.alfred.camx.guidance.scene.anchor
 import com.alfred.camx.guidance.scene.goldenSpiral
 
@@ -51,23 +53,28 @@ const val SCENE_OVERLAY_TAG = "scene_overlay"
  */
 class SceneView(val advice: SceneAdvice, val photoToPreviewDegrees: Int, val aspectRatio: Float)
 
-/** Đường nét của bố cục trong cảnh, và chỗ cần đưa nó tới. Đúng chỗ rồi thì tất cả đổi sang xanh. */
+/**
+ * Đường nét của bố cục trong cảnh, và chỗ cần đưa nó tới. Đúng chỗ rồi thì tất cả đổi sang xanh.
+ *
+ * @param stage chỗ người mẫu nên đứng. Null khi không có người, lúc đó người cầm máy mới là người phải xoay sở.
+ */
 @Composable
-fun SceneOverlay(scene: SceneView, modifier: Modifier = Modifier) {
+fun SceneOverlay(scene: SceneView, stage: StageAdvice?, modifier: Modifier = Modifier) {
     val accent = LocalAppTheme.current.frameAccent
     Canvas(modifier.testTag(SCENE_OVERLAY_TAG)) {
+        if (stage != null) {
+            drawStage(scene, stage, if (stage.ready) FrameColors.Good else accent)
+            return@Canvas
+        }
         val advice = scene.advice
         val color = if (advice.aligned) FrameColors.Good else accent
-        fun place(point: Vec): Offset {
-            val onPreview = PoseLandmark(point.x, point.y, 1f).rotated(scene.photoToPreviewDegrees)
-            return Offset(onPreview.x * size.width, onPreview.y * size.height)
-        }
+        fun place(point: Vec) = onPreview(scene, point)
         when (val composition = advice.composition) {
             is Composition.LeadingLines -> {
-                drawLines(composition.lines, color, ::place)
+                drawLines(composition.lines, color, 2.dp.toPx(), ::place)
                 drawTarget(place(Vec(advice.target.x ?: 0.5f, advice.target.y ?: 0.5f)), place(composition.vanishing), color)
             }
-            is Composition.ParallelLines -> drawLines(composition.lines, color, ::place)
+            is Composition.ParallelLines -> drawLines(composition.lines, color, 2.dp.toPx(), ::place)
             is Composition.Reflection -> {
                 drawLevel(place(Vec(0f, composition.axis)), place(Vec(1f, composition.axis)), color, dashed = false)
                 advice.target.y?.let { drawLevel(place(Vec(0f, it)), place(Vec(1f, it)), Color.White, dashed = true) }
@@ -91,13 +98,36 @@ fun SceneOverlay(scene: SceneView, modifier: Modifier = Modifier) {
     }
 }
 
+private fun DrawScope.onPreview(scene: SceneView, point: Vec): Offset {
+    val landmark = PoseLandmark(point.x, point.y, 1f).rotated(scene.photoToPreviewDegrees)
+    return Offset(landmark.x * size.width, landmark.y * size.height)
+}
+
+/** Có người thì nét bố cục mảnh hơn, nhường chỗ cho viền dáng, và chỗ cần đứng là một vạch dọc. */
+private fun DrawScope.drawStage(scene: SceneView, stage: StageAdvice, color: Color) {
+    fun place(point: Vec) = onPreview(scene, point)
+    when (val composition = scene.advice.composition) {
+        is Composition.LeadingLines -> drawLines(composition.lines, color, 1.5.dp.toPx(), ::place)
+        is Composition.ParallelLines -> drawLines(composition.lines, color, 1.5.dp.toPx(), ::place)
+        is Composition.Reflection ->
+            drawLevel(place(Vec(0f, composition.axis)), place(Vec(1f, composition.axis)), color, dashed = false)
+        is Composition.Symmetry -> Unit
+        is Composition.GoldenRatio -> {
+            val spiral = goldenSpiral(eyeOnRight = stage.x > 0.5f, eyeAtBottom = false, landscape = scene.aspectRatio > 1)
+            drawSpiral(spiral, ::place)
+            return
+        }
+    }
+    drawLevel(place(Vec(stage.x, 0f)), place(Vec(stage.x, 1f)), if (stage.ready) color else Color.White, dashed = true)
+}
+
 private val SHADOW = Color.Black.copy(alpha = 0.35f)
 
-private fun DrawScope.drawLines(lines: List<Line>, color: Color, place: (Vec) -> Offset) {
+private fun DrawScope.drawLines(lines: List<Line>, color: Color, width: Float, place: (Vec) -> Offset) {
     for (line in lines) {
         val (from, to) = place(line.from) to place(line.to)
-        drawLine(SHADOW, from, to, 4.dp.toPx(), StrokeCap.Round)
-        drawLine(color, from, to, 2.dp.toPx(), StrokeCap.Round)
+        drawLine(SHADOW, from, to, 2 * width, StrokeCap.Round)
+        drawLine(color, from, to, width, StrokeCap.Round)
     }
 }
 
@@ -172,6 +202,24 @@ fun sceneAdviceText(advice: SceneAdvice): String {
         },
         goal,
     )
+}
+
+/** Null khi người mẫu đã đứng đúng chỗ. */
+@Composable
+fun stageText(stage: StageAdvice): String? {
+    val place = stringResource(
+        when (stage.kind) {
+            CompositionKind.LEADING_LINES -> R.string.stage_vanishing_point
+            CompositionKind.SYMMETRY -> R.string.stage_center_line
+            CompositionKind.PARALLEL_LINES, CompositionKind.REFLECTION -> R.string.stage_golden_line
+            CompositionKind.GOLDEN_RATIO -> R.string.stage_spiral_eye
+        },
+    )
+    return when (stage.move) {
+        StageMove.LEFT -> stringResource(R.string.stage_move_left, place)
+        StageMove.RIGHT -> stringResource(R.string.stage_move_right, place)
+        null -> null
+    }
 }
 
 @get:StringRes

@@ -100,7 +100,7 @@
     <string name="tip_tuck_leg">Co chân %1$s lại</string>
     <string name="tip_extend_leg">Duỗi chân %1$s ra trước</string>
     <string name="scenes">Gợi ý bố cục cảnh</string>
-    <string name="scenes_note">Khi trong khung không có người</string>
+    <string name="scenes_note">Có người thì chỉ chỗ nên đứng, không có người thì chỉ cách ngắm</string>
     <string name="scene_leading_lines">Đường dẫn</string>
     <string name="scene_parallel_lines">Song song</string>
     <string name="scene_reflection">Phản chiếu</string>
@@ -119,6 +119,13 @@
     <string name="scene_reflection_ready">Đúng chỗ rồi. Hạ máy sát mặt nước thì bóng càng rõ.</string>
     <string name="scene_symmetry_ready">Hai bên đã cân, chụp được rồi</string>
     <string name="scene_golden_ratio_ready">Đúng điểm vàng, chụp được rồi</string>
+    <!-- Trái phải theo ảnh. %1$s là một trong bốn chỗ bên dưới. -->
+    <string name="stage_move_left">Người mẫu dịch sang trái ảnh, %1$s</string>
+    <string name="stage_move_right">Người mẫu dịch sang phải ảnh, %1$s</string>
+    <string name="stage_vanishing_point">tới điểm tụ của đường</string>
+    <string name="stage_center_line">tới trục giữa</string>
+    <string name="stage_golden_line">tới vạch tỉ lệ vàng</string>
+    <string name="stage_spiral_eye">cho mặt vào tâm xoắn ốc</string>
     <string name="auto_shutter_waiting">Sẽ tự chụp khi bố cục ổn</string>
     <string name="auto_shutter_counting">Đẹp rồi, giữ nguyên dáng</string>
     <string name="one_decimal">%1$.1f</string>

@@ -2,8 +2,19 @@ package com.alfred.camx.analysis
 
 import android.graphics.Bitmap
 
-/** @param photoToPreviewDegrees giống như trong [PoseFrame]. */
-class SceneFrame(val image: SceneImage, val photoToPreviewDegrees: Int)
+/**
+ * Ảnh thu nhỏ, khớp và phần có người của cùng một khung hình.
+ *
+ * @param landmarks rỗng khi không có người.
+ * @param mask null khi không có người.
+ * @param photoToPreviewDegrees giống như trong [PoseFrame].
+ */
+class SceneFrame(
+    val image: SceneImage,
+    val photoToPreviewDegrees: Int,
+    val landmarks: List<PoseLandmark> = emptyList(),
+    val mask: PersonMask? = null,
+)
 
 /** Khung hình thu nhỏ, đủ để tìm đường nét và chủ thể của cảnh. Đã xoay đúng chiều như ảnh sẽ chụp. */
 class SceneImage(val width: Int, val height: Int, val red: FloatArray, val green: FloatArray, val blue: FloatArray) {

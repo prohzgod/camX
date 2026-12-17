@@ -2,7 +2,7 @@ package com.alfred.camx.guidance.scene
 
 import com.alfred.camx.guidance.Vec
 
-/** Kiểu bố cục của một cảnh không có người. */
+/** Kiểu bố cục của một cảnh. */
 enum class CompositionKind { LEADING_LINES, PARALLEL_LINES, REFLECTION, SYMMETRY, GOLDEN_RATIO }
 
 /** Đoạn thẳng trong ảnh, tọa độ 0..1 theo từng chiều. */

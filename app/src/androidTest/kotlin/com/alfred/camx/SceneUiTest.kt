@@ -25,6 +25,8 @@ import com.alfred.camx.guidance.scene.Line
 import com.alfred.camx.guidance.scene.SceneAction
 import com.alfred.camx.guidance.scene.SceneAdvice
 import com.alfred.camx.guidance.scene.SceneTarget
+import com.alfred.camx.guidance.scene.StageAdvice
+import com.alfred.camx.guidance.scene.StageMove
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,10 +50,10 @@ class SceneUiTest {
         compose.waitForIdle()
     }
 
-    private fun draw(advice: SceneAdvice, degrees: Int = 0): PixelMap {
+    private fun draw(advice: SceneAdvice, degrees: Int = 0, stage: StageAdvice? = null): PixelMap {
         show {
             Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Color.Blue)) {
-                SceneOverlay(SceneView(advice, degrees, if (degrees == 0) 3f / 4f else 4f / 3f), Modifier.matchParentSize())
+                SceneOverlay(SceneView(advice, degrees, if (degrees == 0) 3f / 4f else 4f / 3f), stage, Modifier.matchParentSize())
             }
         }
         return compose.onNodeWithTag(SCENE_OVERLAY_TAG).captureToImage().toPixelMap()
@@ -92,6 +94,30 @@ class SceneUiTest {
         val turned = draw(advice, degrees = 90)
         val column = listOf(0.4f, 0.6f).filter { x -> listOf(0.1f, 0.5f, 0.9f).all { turned.shows(gold, x, it) } }
         assertEquals(listOf(0.4f), column)
+    }
+
+    /** Có người thì không còn chấm và vòng tròn cho người cầm máy, mà là vạch chỉ chỗ đứng cho người mẫu. */
+    @Test
+    fun withAPersonTheOverlayShowsWhereToStand() {
+        val advice = SceneAdvice(corridor, SceneTarget(0.5f, 0.4f), SceneAction.PAN_RIGHT, listOf(corridor.kind))
+        val gold = AppTheme.FILM_GOLD.frameAccent
+        val off = draw(advice, stage = StageAdvice(corridor.kind, 0.25f, byHead = false, StageMove.LEFT, ready = false))
+        fun PixelMap.column(color: Color, x: Float) = (5..95).count { shows(color, x, it / 100f) }
+        assertTrue("Standing line is missing", off.column(Color.White, 0.25f) > 25)
+        assertTrue(off.shows(gold, 0.3f, 0.75f))
+        assertEquals(Color.Blue, off.at(0.7f, 0.4f))
+        val ready = draw(advice, stage = StageAdvice(corridor.kind, 0.25f, byHead = false, null, ready = true))
+        assertTrue("Not green", ready.column(FrameColors.Good, 0.25f) > 25)
+
+        val sentences = mutableListOf<String?>()
+        show {
+            for (kind in CompositionKind.entries) {
+                for (move in StageMove.entries) sentences += stageText(StageAdvice(kind, 0.3f, false, move, ready = false))
+                sentences += stageText(StageAdvice(kind, 0.3f, false, null, ready = true))
+            }
+        }
+        assertTrue("Người mẫu dịch sang trái ảnh, tới điểm tụ của đường" in sentences)
+        assertTrue(sentences.filterNotNull().none { '%' in it } && null in sentences)
     }
 
     @Test

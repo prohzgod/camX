@@ -46,10 +46,10 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
 
     private val _scene = MutableStateFlow<SceneFrame?>(null)
 
-    /** Khung hình thu nhỏ để tìm bố cục của cảnh, chỉ có khi [sceneWanted]. */
+    /** Khoảng ba khung mỗi giây, để tìm bố cục của cảnh và vẽ viền người. Chỉ có khi [sceneWanted]. */
     val scene: StateFlow<SceneFrame?> = _scene.asStateFlow()
 
-    /** Đang cần phân tích cảnh. Có người trong khung thì không cần, nên tắt đi cho nhẹ. */
+    /** Tắt đi khi không ai dùng tới [scene], cho nhẹ. */
     @Volatile
     var sceneWanted = false
 
@@ -127,9 +127,11 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val bitmap = upright.rotate(frame.copyToBuffer(), rotation)
         val brightness = BrightnessMap.from(bitmap)
         val photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360)
-        if (sceneWanted && arrivedAt - lastSceneNanos >= SCENE_EVERY_NANOS) {
+        val scene = if (sceneWanted && arrivedAt - lastSceneNanos >= SCENE_EVERY_NANOS) {
             lastSceneNanos = arrivedAt
-            _scene.value = SceneFrame(SceneImage.from(bitmap), photoToPreviewDegrees)
+            SceneImage.from(bitmap)
+        } else {
+            null
         }
         lastTimestampMillis = maxOf(SystemClock.uptimeMillis(), lastTimestampMillis + 1)
         val now = System.nanoTime()
@@ -142,6 +144,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 photoToPreviewDegrees = photoToPreviewDegrees,
                 aspectRatio = bitmap.width.toFloat() / bitmap.height,
                 brightness = brightness,
+                scene = scene,
             ),
         )
         try {
@@ -157,7 +160,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         return System.nanoTime() - current.sentAtNanos < STUCK_AFTER_NANOS
     }
 
-    private fun onResult(timestampMillis: Long, landmarks: List<PoseLandmark>) {
+    private fun onResult(timestampMillis: Long, landmarks: List<PoseLandmark>, readMask: () -> PersonMask?) {
         val now = System.nanoTime()
         val frame = pending.get()
         // Kết quả của camera cũ hoặc của khung đã bị coi là kẹt.
@@ -180,6 +183,10 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 capturedAtNanos = frame.capturedAtNanos,
                 detectedAtNanos = now,
             )
+        }
+        if (frame.scene != null) {
+            val mask = if (landmarks.isEmpty()) null else readMask()
+            _scene.value = SceneFrame(frame.scene, frame.photoToPreviewDegrees, landmarks, mask)
         }
         if (now - lastPublishedNanos >= PUBLISH_EVERY_NANOS) {
             if (onGpu && lastPublishedNanos == 0L) gpuHealth.onSuccess()
@@ -268,6 +275,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val photoToPreviewDegrees: Int,
         val aspectRatio: Float,
         val brightness: BrightnessMap,
+        val scene: SceneImage?,
     )
 
     private companion object {

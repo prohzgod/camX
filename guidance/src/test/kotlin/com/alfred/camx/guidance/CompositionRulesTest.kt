@@ -4,6 +4,7 @@ import com.alfred.camx.analysis.BrightnessMap
 import com.alfred.camx.analysis.PoseJoint
 import com.alfred.camx.analysis.PoseLandmark
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -70,6 +71,14 @@ class CompositionRulesTest {
         assertEquals(emptySet<Suggestion>(), check(standing(centerX = 2 / 3f, aspectRatio = 4f / 3f)))
         // Cắt ở giữa đùi: đầu gối ở ngoài ảnh khá xa.
         assertEquals(emptySet<Suggestion>(), check(standing(top = 0.1f, height = 1.4f)))
+    }
+
+    /** Bố cục của cảnh đã chỉ chỗ đứng sát mép, thì không được nhắc ngược lại là người đứng lệch. */
+    @Test
+    fun theStageDecidesWhereToStand() {
+        val person = standing(centerX = 0.2f)
+        assertTrue(Suggestion.TURN_LEFT in check(person))
+        assertEquals(emptySet<Suggestion>(), checkComposition(Scene(person, 0f, null, frontCamera = false, staged = true)))
     }
 
     @Test

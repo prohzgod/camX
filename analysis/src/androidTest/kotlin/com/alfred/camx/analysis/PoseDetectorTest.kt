@@ -29,7 +29,7 @@ class PoseDetectorTest {
         return PoseDetector(
             context = instrumentation.targetContext,
             useGpu = false,
-            onResult = { _, landmarks -> results.offer(Result.success(landmarks)) },
+            onResult = { _, landmarks, _ -> results.offer(Result.success(landmarks)) },
             onError = { results.offer(Result.failure(it)) },
         ).use { detector ->
             detector.detect(UprightBitmap().rotate(photo().turned(-degrees), degrees), timestampMillis = 1)
@@ -65,9 +65,28 @@ class PoseDetectorTest {
     }
 
     @Test
+    fun maskCoversThePersonButNotTheCorners() {
+        val results = ArrayBlockingQueue<Pair<List<PoseLandmark>, PersonMask?>>(1)
+        val photo = photo()
+        PoseDetector(instrumentation.targetContext, useGpu = false, { _, it, mask -> results.offer(it to mask()) }, { throw it }).use {
+            it.detect(photo, timestampMillis = 1)
+            val (landmarks, found) = results.poll(30, TimeUnit.SECONDS)!!
+            val mask = checkNotNull(found)
+            assertEquals(photo.width.toFloat() / photo.height, mask.width.toFloat() / mask.height, 0.02f)
+            for (joint in listOf(PoseJoint.LEFT_SHOULDER, PoseJoint.RIGHT_SHOULDER, PoseJoint.LEFT_HIP, PoseJoint.RIGHT_HIP)) {
+                val (x, y) = landmarks[joint]
+                assertTrue("Joint $joint is ${mask.at(x, y)}", mask.at(x, y) > 0.5f)
+            }
+            assertTrue(mask.at(0.02f, 0.02f) < 0.2f && mask.at(0.98f, 0.02f) < 0.2f)
+            val share = mask.values.count { value -> value > 0.5f } / mask.values.size.toFloat()
+            assertTrue("Person covers $share", share in 0.02f..0.7f)
+        }
+    }
+
+    @Test
     fun emptySceneGivesNoLandmarks() {
         val results = ArrayBlockingQueue<List<PoseLandmark>>(1)
-        PoseDetector(instrumentation.targetContext, useGpu = false, { _, it -> results.offer(it) }, { throw it }).use {
+        PoseDetector(instrumentation.targetContext, useGpu = false, { _, it, _ -> results.offer(it) }, { throw it }).use {
             it.detect(Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888), timestampMillis = 1)
             assertTrue(results.poll(30, TimeUnit.SECONDS)!!.isEmpty())
         }

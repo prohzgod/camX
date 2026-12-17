@@ -101,7 +101,7 @@
     <string name="tip_tuck_leg">Tuck the %1$s leg in</string>
     <string name="tip_extend_leg">Stretch the %1$s leg forward</string>
     <string name="scenes">Scene composition tips</string>
-    <string name="scenes_note">When nobody is in the frame</string>
+    <string name="scenes_note">Shows where to stand, or how to frame the view when nobody is there</string>
     <string name="scene_leading_lines">Leading lines</string>
     <string name="scene_parallel_lines">Parallel lines</string>
     <string name="scene_reflection">Reflection</string>
@@ -120,6 +120,13 @@
     <string name="scene_reflection_ready">Lined up. Get close to the water for a clearer reflection.</string>
     <string name="scene_symmetry_ready">Both sides are balanced, take the shot</string>
     <string name="scene_golden_ratio_ready">Right on the golden point, take the shot</string>
+    <!-- Left and right as seen in the photo. %1$s is one of the four places below. -->
+    <string name="stage_move_left">Move the model left in the photo %1$s</string>
+    <string name="stage_move_right">Move the model right in the photo %1$s</string>
+    <string name="stage_vanishing_point">to where the lines meet</string>
+    <string name="stage_center_line">to the center line</string>
+    <string name="stage_golden_line">to the golden line</string>
+    <string name="stage_spiral_eye">so the face sits in the spiral\'s eye</string>
     <string name="auto_shutter_waiting">Shoots when framing looks good</string>
     <string name="auto_shutter_counting">Looks good, hold that pose</string>
     <string name="one_decimal">%1$.1f</string>

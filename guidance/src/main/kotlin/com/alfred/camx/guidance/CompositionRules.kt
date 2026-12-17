@@ -10,7 +10,7 @@ fun checkComposition(scene: Scene): Set<Suggestion> = buildSet {
     addIfNotNull(checkHands(person))
     addIfNotNull(checkLegs(person))
     addIfNotNull(checkHeadroom(person))
-    addIfNotNull(checkPosition(person, scene.frontCamera))
+    if (!scene.staged) addIfNotNull(checkPosition(person, scene.frontCamera))
     if (isBacklit(scene, person)) add(Suggestion.BACKLIT)
 }
 

@@ -84,6 +84,12 @@ class Figure(
     val shoulders: Vec get() = middle(left.shoulder, right.shoulder)
     val shoulderWidth: Float get() = (left.shoulder - right.shoulder).length
 
+    /**
+     * Giữa hai tai. [face] là trung bình của nó và mũi, nên lệch về phía trước khi người quay nghiêng; còn tóc và
+     * hộp sọ thì nằm quanh điểm này.
+     */
+    val skull: Vec get() = Vec(2 * face.x - shoulders.x - facing, face.y)
+
     /** Vai trái nằm bên trái ảnh là đang quay lưng. Đứng nghiêng hẳn thì hai vai trùng nhau, không tính là quay lưng. */
     val fromBehind: Boolean get() = right.shoulder.x - left.shoulder.x > MIN_BACK_WIDTH
     val seesLegs: Boolean get() = BodyPart.LEFT_LEG in parts && BodyPart.RIGHT_LEG in parts
@@ -97,7 +103,7 @@ class Figure(
     )
 }
 
-/** Dáng của người trong ảnh, kèm chỗ đứng để vẽ bóng đè lên đúng người đó. */
+/** Dáng của người trong ảnh, kèm chỗ đứng để vẽ đúng lên người đó. */
 class SeenFigure(
     val figure: Figure,
     /** Giữa hai hông, x và y cùng đơn vị là chiều cao ảnh. */

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,6 +51,7 @@ fun GuidanceStrip(viewModel: CameraViewModel, state: CameraUiState, modifier: Mo
                 goodColor = theme.good,
                 // Chỗ hẹp thì dùng chữ nhỏ hơn, để câu hai dòng không bị cắt.
                 textStyle = if (maxHeight < 64.dp) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                roomy = maxHeight >= 72.dp,
             )
         }
     }
@@ -75,6 +77,7 @@ fun GuidanceInFrame(viewModel: CameraViewModel, state: CameraUiState, modifier: 
     }
 }
 
+/** @param roomy đủ chỗ để nói cả dáng lẫn chỗ đứng. Không đủ thì nói chỗ đứng trước, vì đi lại sẽ làm hỏng dáng. */
 @Composable
 private fun GuidanceMessage(
     viewModel: CameraViewModel,
@@ -83,6 +86,7 @@ private fun GuidanceMessage(
     goodColor: Color,
     modifier: Modifier = Modifier,
     textStyle: TextStyle = MaterialTheme.typography.titleMedium,
+    roomy: Boolean = true,
 ) {
     val guidance by viewModel.guidance.collectAsStateWithLifecycle()
     val progress by viewModel.autoProgress.collectAsStateWithLifecycle()
@@ -91,25 +95,32 @@ private fun GuidanceMessage(
     val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
     val pose by viewModel.poseProgress.collectAsStateWithLifecycle()
     val scene by viewModel.scene.collectAsStateWithLifecycle()
+    val stage by viewModel.stage.collectAsStateWithLifecycle()
     val fix = (guidance as? Guidance.Fix)?.suggestion
     val matched = choice.picked != null && pose?.matched == true
+    val place = stage?.let { stageText(it) }
+    val tip = if (choice.picked == null || matched) null else {
+        pose?.tip?.let { poseTipText(it) } ?: stringResource(R.string.pose_need_body)
+    }
     // Lỗi của người cầm máy được nhắc trước, vì sửa xong thì khung hình mới đúng để so dáng.
     val text = when {
         state.countdown > 0 -> stringResource(R.string.hold_still)
         counting -> stringResource(R.string.auto_shutter_counting)
         fix != null -> stringResource(fix.text)
+        tip != null && (roomy || place == null) -> tip
+        place != null -> place
         matched -> stringResource(R.string.pose_matched)
-        choice.picked != null -> pose?.tip?.let { poseTipText(it) } ?: stringResource(R.string.pose_need_body)
-        scene != null -> scene?.advice?.let { sceneAdviceText(it) }.orEmpty()
+        stage == null && scene != null -> scene?.advice?.let { sceneAdviceText(it) }.orEmpty()
         state.autoShutter -> stringResource(R.string.auto_shutter_waiting)
         guidance == Guidance.Good -> stringResource(R.string.guide_good)
         else -> return
     }
     val framed = when {
-        choice.picked != null -> matched
-        scene != null -> scene?.advice?.aligned == true
+        choice.picked != null -> matched && place == null
+        stage == null && scene != null -> scene?.advice?.aligned == true
         else -> guidance == Guidance.Good && !state.autoShutter
     }
+    val second = place.takeIf { text == tip }
     val positive = state.countdown == 0 && fix == null && (counting || framed)
 
     Row(
@@ -117,15 +128,20 @@ private fun GuidanceMessage(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = text,
-            color = if (positive) goodColor else textColor,
-            style = textStyle,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+        Column(
+            modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(text, color = if (positive) goodColor else textColor, style = textStyle, textAlign = TextAlign.Center)
+            if (second != null) {
+                Text(
+                    text = second,
+                    color = textColor.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         if (fix == Suggestion.BACKLIT && state.countdown == 0 && !counting) {
             Button(onClick = viewModel::brightenFace) {
                 Icon(painterResource(R.drawable.ic_sun), contentDescription = null, modifier = Modifier.size(20.dp))

@@ -9,22 +9,30 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Mọi bố cục rõ trong cảnh, rõ nhất đứng đầu. */
-fun findCompositions(image: SceneImage): List<Composition> {
+/**
+ * Mọi bố cục rõ trong cảnh, rõ nhất đứng đầu.
+ *
+ * @param person người đứng trong cảnh. Đường nét của họ không được tính, và họ luôn là chủ thể của tỉ lệ vàng.
+ */
+fun findCompositions(scene: SceneImage, person: PersonInScene? = null): List<Composition> {
+    val erased = person?.let { scene.without(it.mask) }
+    val image = erased?.image ?: scene
+    val hidden = erased?.hidden
     val gray = Gray(
         image.width,
         image.height,
         FloatArray(image.width * image.height) { 0.299f * image.red[it] + 0.587f * image.green[it] + 0.114f * image.blue[it] },
     )
-    val segments = findSegments(gray, minLength = MIN_LENGTH * gray.diagonal)
+    val segments = findSegments(gray, minLength = MIN_LENGTH * gray.diagonal).filter { hidden == null || it.isMostlyOutside(hidden, gray.width) }
     val leading = findLeadingLines(gray, segments)?.takeIf { it.strength >= MIN_STRENGTH }
     return listOfNotNull(
         leading,
         findParallelLines(gray, segments),
         // Hành lang có trần giống sàn, trông y như phản chiếu.
-        if (leading == null) findMirror(gray, acrossWater = true) else null,
-        findMirror(gray, acrossWater = false),
-        findGoldenRatio(image, segments),
+        if (leading == null) findMirror(gray, hidden, acrossWater = true) else null,
+        // Người mẫu thường đứng che ngay trục giữa, phần còn lại hai bên quá ít để biết có đối xứng thật không.
+        if (person == null) findMirror(gray, hidden = null, acrossWater = false) else null,
+        if (person == null) findGoldenRatio(image, segments) else Composition.GoldenRatio(MIN_STRENGTH, person.head, horizon = null),
     ).filter { it.strength >= MIN_STRENGTH }.sortedByDescending { it.strength + it.kind.preference }
 }
 
@@ -40,6 +48,16 @@ private val CompositionKind.preference: Float
 
 private const val MIN_LENGTH = 0.06f
 private const val MIN_STRENGTH = 0.5f
+
+/** Đoạn thẳng chạy ngang sau lưng người thì vẫn tính, miễn là quá nửa của nó còn nhìn thấy. */
+private fun Segment.isMostlyOutside(hidden: BooleanArray, width: Int): Boolean {
+    val steps = length.toInt().coerceAtLeast(1)
+    val covered = (0..steps).count { step ->
+        val point = from + (to - from) * (step / steps.toFloat())
+        hidden.getOrElse(point.y.toInt() * width + point.x.toInt().coerceIn(0, width - 1)) { false }
+    }
+    return 2 * covered < steps
+}
 
 private fun Gray.normalized(point: Vec) = Vec(point.x / width, point.y / height)
 
@@ -215,9 +233,10 @@ private const val MIN_GAP = 0.02f
  * So độ dốc sáng tối dọc theo đường đó chứ không so độ sáng, vì nước luôn tối hơn cảnh thật, và vì bầu trời
  * hay mặt biển trơn thì nửa nào cũng giống nửa nào mà không hề có phản chiếu.
  *
+ * @param hidden những ô bị người che, không đem so.
  * @param acrossWater tìm đường ngang (mặt nước). Nếu không thì tìm đường dọc (hai bên cân nhau).
  */
-internal fun findMirror(image: Gray, acrossWater: Boolean): Composition? {
+internal fun findMirror(image: Gray, hidden: BooleanArray?, acrossWater: Boolean): Composition? {
     val small = image.reduced()
     val (along, across) = if (acrossWater) small.width to small.height else small.height to small.width
     // edges[a][b]: a chạy vuông góc với trục soi gương.
@@ -237,13 +256,18 @@ internal fun findMirror(image: Gray, acrossWater: Boolean): Composition? {
     val tones = Array(across) { a ->
         FloatArray(along) { b -> if (acrossWater) small.values[a * small.width + b] else small.values[b * small.width + a] }
     }
+    val covered = hidden?.let { cells ->
+        val share = reduce(FloatArray(cells.size) { if (cells[it]) 1f else 0f }, image.width, image.width / small.width, small.width, small.height)
+        Array(across) { a -> BooleanArray(along) { b -> share[if (acrossWater) a * small.width + b else b * small.width + a] > 0f } }
+    }
     val scores = FloatArray(across)
     // Mặt nước có thể ở cao hay thấp. Còn hai bên cân nhau thì trục phải gần giữa, không thì nửa kia chẳng còn gì.
     val margin = if (acrossWater) 0.22f else 0.32f
     for (axis in (across * margin).toInt()..(across * (1 - margin)).toInt()) {
         val reach = minOf(axis, across - 1 - axis, (across * 0.35f).toInt())
         // Cần cả hai: đường nét khớp từng hàng, và mảng sáng tối cũng khớp.
-        scores[axis] = edgeMatch(edges, axis, reach, texture) * ramp(toneMatch(tones, axis, reach), 0.1f, 0.6f)
+        scores[axis] = edgeMatch(edges, covered, axis, reach, texture) *
+            ramp(toneMatch(tones, covered, axis, reach), 0.1f, 0.6f)
     }
     val axis = scores.indices.maxBy { scores[it] }
     // Họa tiết lặp lại thì chỗ nào cũng khớp. Phản chiếu thật chỉ khớp ở đúng một chỗ.
@@ -258,14 +282,21 @@ internal fun findMirror(image: Gray, acrossWater: Boolean): Composition? {
 }
 
 /** Tương quan của mảng sáng tối hai bên trục, -1..1. Mỗi bên có độ sáng riêng vì nước luôn tối hơn cảnh thật. */
-private fun toneMatch(tones: Array<FloatArray>, axis: Int, reach: Int): Float {
-    val cells = reach * tones[0].size
+private fun toneMatch(tones: Array<FloatArray>, covered: Array<BooleanArray>?, axis: Int, reach: Int): Float {
+    fun hides(distance: Int, index: Int) =
+        covered != null && (covered[axis - distance][index] || covered[axis + distance][index])
+    var cells = 0
     var firstMean = 0f
     var secondMean = 0f
     for (distance in 1..reach) {
-        for (value in tones[axis - distance]) firstMean += value
-        for (value in tones[axis + distance]) secondMean += value
+        for (index in tones[0].indices) {
+            if (hides(distance, index)) continue
+            firstMean += tones[axis - distance][index]
+            secondMean += tones[axis + distance][index]
+            cells++
+        }
     }
+    if (cells == 0) return 0f
     firstMean /= cells
     secondMean /= cells
     var product = 0f
@@ -273,6 +304,7 @@ private fun toneMatch(tones: Array<FloatArray>, axis: Int, reach: Int): Float {
     var second = 0f
     for (distance in 1..reach) {
         for (index in tones[0].indices) {
+            if (hides(distance, index)) continue
             val a = tones[axis - distance][index] - firstMean
             val b = tones[axis + distance][index] - secondMean
             product += a * b
@@ -289,15 +321,19 @@ private fun toneMatch(tones: Array<FloatArray>, axis: Int, reach: Int): Float {
  * Chấm riêng từng cặp, vì một vật thấp nằm ngang trục luôn tự đối xứng với chính nó: nó chỉ khớp ở vài hàng
  * gần trục, còn phản chiếu thật thì khớp cả ở xa.
  */
-private fun edgeMatch(edges: Array<FloatArray>, axis: Int, reach: Int, texture: Float): Float {
+private fun edgeMatch(edges: Array<FloatArray>, covered: Array<BooleanArray>?, axis: Int, reach: Int, texture: Float): Float {
     var sum = 0f
+    var compared = 0
     for (distance in 1..reach) {
         val a = edges[axis - distance]
         val b = edges[axis + distance]
         var product = 0f
         var first = 0f
         var second = 0f
+        var visible = 0
         for (index in 1 until a.size - 1) {
+            if (covered != null && (covered[axis - distance][index] || covered[axis + distance][index])) continue
+            visible++
             // Làm nhòe nhẹ để chịu được gợn sóng và máy hơi nghiêng.
             val here = (a[index - 1] + 2 * a[index] + a[index + 1]) / 4
             val there = (b[index - 1] + 2 * b[index] + b[index + 1]) / 4
@@ -306,9 +342,12 @@ private fun edgeMatch(edges: Array<FloatArray>, axis: Int, reach: Int, texture: 
             second += there * there
         }
         // Hàng trơn như bầu trời thì không nói lên điều gì, coi như không khớp.
-        if (minOf(first, second) > texture * a.size) sum += (product / sqrt(first * second)).coerceAtLeast(0f)
+        if (visible < 0.3f * a.size) continue
+        compared++
+        if (minOf(first, second) > texture * (visible + 2)) sum += (product / sqrt(first * second)).coerceAtLeast(0f)
     }
-    return sum / reach
+    // Người che gần hết thì phần còn lại không đủ để kết luận.
+    return if (compared < 0.4f * reach) 0f else sum / compared
 }
 
 /** Bình phương độ dốc trung bình của một hàng có chi tiết, thang 0..255. */

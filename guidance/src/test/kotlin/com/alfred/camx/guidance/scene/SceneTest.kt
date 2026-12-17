@@ -1,5 +1,6 @@
 package com.alfred.camx.guidance.scene
 
+import com.alfred.camx.analysis.PersonMask
 import com.alfred.camx.analysis.SceneImage
 import com.alfred.camx.guidance.Vec
 import kotlin.math.abs
@@ -184,6 +185,67 @@ class SceneTest {
             // Không có chỗ nào bị đứt.
             assertTrue(spiral.zipWithNext().all { (a, b) -> (a - b).length < 0.2f })
         }
+    }
+
+    /** Người mặc áo sọc ngang, sọc của áo không được tính là đường nét của cảnh. */
+    private fun withPerson(image: SceneImage, center: Float, halfWidth: Float = 0.14f): Pair<SceneImage, PersonInScene> {
+        fun covers(x: Float, y: Float) = abs(x - center) < halfWidth && y > 0.25f
+        val values = FloatArray(image.red.size) { at ->
+            val x = (at % image.width + 0.5f) / image.width
+            val y = (at / image.width + 0.5f) / image.height
+            if (covers(x, y)) (if ((y * 60).toInt() % 2 == 0) 250f else 10f) else image.red[at]
+        }
+        val mask = PersonMask(60, 80, FloatArray(60 * 80) { if (covers((it % 60 + 0.5f) / 60, (it / 60 + 0.5f) / 80)) 1f else 0f })
+        return SceneImage(image.width, image.height, values, values, values) to PersonInScene(mask, Vec(center, 0.3f))
+    }
+
+    @Test
+    fun aPersonNeitherHidesNorFakesTheComposition() {
+        val (path, walker) = withPerson(corridor(0.5f, 0.4f), center = 0.4f)
+        val found = findCompositions(path, walker)
+        assertEquals(CompositionKind.LEADING_LINES, found.first().kind)
+        assertEquals(0.5f, (found.first() as Composition.LeadingLines).vanishing.x, 0.04f)
+
+        val (wall, striped) = withPerson(scene { _, _ -> 130f }, center = 0.5f)
+        val plain = findCompositions(wall, striped)
+        assertEquals(listOf(CompositionKind.GOLDEN_RATIO), plain.map { it.kind })
+        assertEquals(0.5f, checkNotNull((plain.first() as Composition.GoldenRatio).subject).x, 0.001f)
+
+        val (water, bather) = withPerson(lake(0.5f), center = 0.3f, halfWidth = 0.1f)
+        assertEquals(CompositionKind.REFLECTION, findCompositions(water, bather).first().kind)
+    }
+
+    @Test
+    fun theModelIsSentToTheRightSpotAndLeftAloneThere() {
+        val path = Composition.LeadingLines(1f, Vec(0.6f, 0.4f), emptyList())
+        val coach = StageCoach()
+        fun at(x: Float) = StandingAt(head = x, hips = x)
+        assertEquals(StageMove.RIGHT, coach.update(path, at(0.4f)).move)
+        assertEquals(StageMove.LEFT, coach.update(path, at(0.8f)).move)
+        assertTrue(coach.update(path, at(0.63f)).ready)
+        // Nhích nhẹ thì không bị nhắc lại.
+        assertTrue(coach.update(path, at(0.68f)).ready)
+        assertEquals(StageMove.LEFT, coach.update(path, at(0.7f)).move)
+
+        val golden = Composition.GoldenRatio(0.5f, Vec(0.5f, 0.3f), null)
+        val centred = coach.update(golden, at(0.5f))
+        assertEquals(0.2764f, centred.x, 0.001f)
+        assertTrue(centred.byHead)
+        // Đổi bên chỉ khi người mẫu đã sang hẳn bên kia.
+        assertEquals(0.2764f, coach.update(golden, at(0.62f)).x, 0.001f)
+        assertEquals(0.7236f, coach.update(golden, at(0.7f)).x, 0.001f)
+        assertEquals(0.7236f, coach.update(golden, at(0.5f)).x, 0.001f)
+    }
+
+    @Test
+    fun theSpotLeavesRoomForOutstretchedArms() {
+        val coach = StageCoach()
+        val wall = Composition.ParallelLines(1f, 0f, emptyList())
+        assertEquals(0.382f, coach.update(wall, null).x, 0.001f)
+        assertEquals(0.53f, coach.update(wall, null, room = -0.5f..0.2f).x, 0.001f)
+        // Dáng rộng hơn cả khung hình thì đành để ở giữa.
+        assertEquals(0.5f, coach.update(wall, null, room = -0.7f..0.7f).x, 0.001f)
+        assertTrue(!coach.update(wall, null).ready)
     }
 
     @Test

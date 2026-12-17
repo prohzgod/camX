@@ -13,6 +13,7 @@ import com.alfred.camx.analysis.AnalysisStatus
 import com.alfred.camx.analysis.PoseAnalyzer
 import com.alfred.camx.analysis.PoseFrame
 import com.alfred.camx.analysis.PoseLandmark
+import com.alfred.camx.analysis.SceneFrame
 import com.alfred.camx.analysis.rotated
 import com.alfred.camx.camera.CameraSession
 import com.alfred.camx.camera.Lens
@@ -30,11 +31,21 @@ import com.alfred.camx.guidance.PoseLibrary
 import com.alfred.camx.guidance.PoseProgress
 import com.alfred.camx.guidance.PoseSuggester
 import com.alfred.camx.guidance.Scene
+import com.alfred.camx.guidance.Vec
+import com.alfred.camx.guidance.SeenFigure
 import com.alfred.camx.guidance.TiltMeter
+import com.alfred.camx.guidance.outline.BodyShape
+import com.alfred.camx.guidance.outline.ShapeKeeper
+import com.alfred.camx.guidance.outline.reach
 import com.alfred.camx.guidance.scene.CompositionKind
+import com.alfred.camx.guidance.scene.PersonInScene
 import com.alfred.camx.guidance.scene.SceneCoach
+import com.alfred.camx.guidance.scene.StageAdvice
+import com.alfred.camx.guidance.scene.StageCoach
+import com.alfred.camx.guidance.scene.StandingAt
 import com.alfred.camx.guidance.scene.findCompositions
 import com.alfred.camx.pose.FavoritePoses
+import com.alfred.camx.pose.PhotoFrame
 import com.alfred.camx.stamp.StampedCopy
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -97,6 +108,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private var suggester: PoseSuggester? = null
     private val coach = PoseCoach()
     private val sceneCoach = SceneCoach()
+    private val stageCoach = StageCoach()
+    private val shapeKeeper = ShapeKeeper()
     private var guidanceJob: Job? = null
     private var sceneJob: Job? = null
     private var countdownJob: Job? = null
@@ -105,6 +118,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Lần cuối thấy người trong khung. */
     private var personSeenNanos = 0L
+    private var standing: StandingAt? = null
 
     /** Vị trí gần nhất, lấy sẵn để lúc bấm chụp không phải chờ. */
     private var lastLocation: Location? = null
@@ -143,9 +157,20 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val _poseChoice = MutableStateFlow(PoseChoice())
     val poseChoice: StateFlow<PoseChoice> = _poseChoice.asStateFlow()
 
-    /** Gợi ý cho cảnh không có người. Null khi có người, đang dùng camera trước, hoặc cảnh không có bố cục nào rõ. */
+    /** Bố cục của cảnh. Null khi đang dùng camera trước, hoặc cảnh không có bố cục nào rõ. */
     private val _scene = MutableStateFlow<SceneView?>(null)
     val scene: StateFlow<SceneView?> = _scene.asStateFlow()
+
+    /** Chỗ người mẫu nên đứng. Null khi không có người và cũng chưa chọn dáng, hoặc cảnh không có bố cục nào. */
+    private val _stage = MutableStateFlow<StageAdvice?>(null)
+    val stage: StateFlow<StageAdvice?> = _stage.asStateFlow()
+
+    /** Vóc dáng của người trong khung, để mọi viền dáng đều là của chính họ. */
+    private val _bodyShape = MutableStateFlow<BodyShape?>(null)
+    val bodyShape: StateFlow<BodyShape?> = _bodyShape.asStateFlow()
+
+    private val _photo = MutableStateFlow(PhotoFrame())
+    val photo: StateFlow<PhotoFrame> = _photo.asStateFlow()
 
     /** Lần tìm bố cục gần nhất mất bao lâu, để xem trong bảng số đo. */
     private val _sceneMillis = MutableStateFlow<Float?>(null)
@@ -170,6 +195,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             _poseLibrary.value = library
             _favorites.value = favoriteStore.load(library)
             suggester = PoseSuggester(library).also { it.favorites = _favorites.value }
+        }
+        viewModelScope.launch {
+            val generic = withContext(Dispatchers.Default) { BodyShape.generic }
+            _bodyShape.compareAndSet(null, generic)
         }
     }
 
@@ -304,36 +333,81 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun chooseComposition(kind: CompositionKind) = sceneCoach.choose(kind)
 
-    /** Có người, hoặc đã chọn dáng và đang chờ người mẫu, thì không nói chuyện phong cảnh. */
-    private fun wantsScene(person: Person?, now: Long): Boolean {
-        if (person != null) personSeenNanos = now
-        val state = _state.value
-        return state.ready &&
-            state.settings.scenes &&
-            state.lens == Lens.BACK &&
-            analysisStatus.value !is AnalysisStatus.Overheated &&
-            _poseChoice.value.picked == null &&
-            now - personSeenNanos > ALONE_AFTER_NANOS
-    }
+    private fun wantsCompositions(state: CameraUiState) = state.settings.scenes && state.lens == Lens.BACK
 
-    private fun watchScene(wanted: Boolean) {
-        if (wanted == analyzer.sceneWanted) return
-        analyzer.sceneWanted = wanted
-        if (!wanted) {
-            sceneCoach.reset()
-            _scene.value = null
-            _sceneMillis.value = null
-        }
+    /** Bật tắt việc lấy ảnh thu nhỏ, và bỏ bố cục cũ khi không còn ai cần tới nó. */
+    private fun watchScene(state: CameraUiState) {
+        val running = state.ready && analysisStatus.value !is AnalysisStatus.Overheated
+        analyzer.sceneWanted = running && (wantsCompositions(state) || state.settings.poses)
+        if (running && wantsCompositions(state)) return
+        sceneCoach.reset()
+        _scene.value = null
+        _sceneMillis.value = null
     }
 
     private suspend fun followScene() = analyzer.scene.filterNotNull().collectLatest { frame ->
+        val person = frame.landmarks.takeIf { it.isNotEmpty() }?.let { Person.from(it, frame.image.aspectRatio) }
+        val seen = person?.figure()
+        _photo.value = PhotoFrame(frame.photoToPreviewDegrees, frame.image.aspectRatio)
+        if (analyzer.sceneWanted && wantsCompositions(_state.value)) readScene(frame, person, seen)
+        if (_state.value.settings.poses) traceBody(frame, seen)
+    }
+
+    private suspend fun readScene(frame: SceneFrame, person: Person?, seen: SeenFigure?) {
+        // Chụp cận thì người đã là cả bức ảnh, không còn cảnh nào để sắp xếp.
+        if (person != null && person.shoulderWidth > CLOSE_UP_WIDTH) {
+            sceneCoach.reset()
+            _scene.value = null
+            return
+        }
         val started = System.nanoTime()
-        val found = withContext(Dispatchers.Default) { findCompositions(frame.image) }
+        val aspect = frame.image.aspectRatio
+        val mask = frame.mask
+        val inScene = if (person == null || mask == null) null else {
+            // Không thấy hông thì chưa có khung xương, lấy tạm chỗ cao gần đầu.
+            val head = seen?.let { it.origin + it.figure.skull * it.torso }?.let { Vec(it.x / aspect, it.y) }
+            PersonInScene(mask, head ?: Vec(person.centerX, 0.3f))
+        }
+        val found = withContext(Dispatchers.Default) { findCompositions(frame.image, inScene) }
+        if (!analyzer.sceneWanted || !wantsCompositions(_state.value)) return
         _sceneMillis.value = (System.nanoTime() - started) / 1e6f
-        // Trong lúc tìm, có thể đã có người bước vào khung.
-        if (!analyzer.sceneWanted) return@collectLatest
-        _scene.value = sceneCoach.update(found, System.nanoTime())
-            ?.let { SceneView(it, frame.photoToPreviewDegrees, frame.image.aspectRatio) }
+        _scene.value = sceneCoach.update(found, System.nanoTime())?.let { SceneView(it, frame.photoToPreviewDegrees, aspect) }
+    }
+
+    private suspend fun traceBody(frame: SceneFrame, seen: SeenFigure?) {
+        val mask = frame.mask
+        val traced = if (seen == null || mask == null || shapeKeeper.isSatisfied(System.nanoTime())) null else {
+            withContext(Dispatchers.Default) { BodyShape.trace(seen, mask, frame.image.aspectRatio) }
+        }
+        _bodyShape.value = shapeKeeper.update(traced, personSeen = seen != null, System.nanoTime())
+    }
+
+    /** Người mẫu nên đứng ở đâu. Không có ai và cũng chưa chọn dáng thì để máy chỉ cách ngắm cảnh. */
+    private fun stagePerson(person: Person?, seen: SeenFigure?, aspectRatio: Float, now: Long) {
+        if (person != null) {
+            personSeenNanos = now
+            standing = if (seen == null) StandingAt(person.centerX, person.centerX) else {
+                StandingAt(
+                    head = (seen.origin.x + seen.figure.skull.x * seen.torso) / aspectRatio,
+                    hips = seen.origin.x / aspectRatio,
+                )
+            }
+        } else if (now - personSeenNanos > ALONE_AFTER_NANOS) {
+            standing = null
+        }
+        val composition = _scene.value?.advice?.composition
+        val picked = _poseChoice.value.picked
+        if (composition == null || (standing == null && picked == null)) {
+            stageCoach.reset()
+            _stage.value = null
+            return
+        }
+        val shape = _bodyShape.value
+        val room = if (picked == null || shape == null) 0f..0f else {
+            val scale = (seen?.torso ?: DEFAULT_TORSO) / aspectRatio
+            shape.fit(picked.figure).reach().let { it.start * scale..it.endInclusive * scale }
+        }
+        _stage.value = stageCoach.update(composition, standing, room)
     }
 
     fun setFavorite(id: String, favorite: Boolean) {
@@ -446,18 +520,30 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 val person = frame?.let { Person.from(it.landmarks, it.aspectRatio) }
                 val state = _state.value
                 _guidance.value = engine.update(
-                    Scene(person, tiltMeter.degrees, frame?.brightness, frontCamera = state.lens == Lens.FRONT),
+                    Scene(
+                        person = person,
+                        tiltDegrees = tiltMeter.degrees,
+                        brightness = frame?.brightness,
+                        frontCamera = state.lens == Lens.FRONT,
+                        staged = _stage.value != null,
+                    ),
                     now,
                 )
-                followPose(person?.figure()?.figure, now)
-                watchScene(wantsScene(person, now))
+                val seen = person?.figure()
+                followPose(seen?.figure, now)
+                watchScene(state)
+                stagePerson(person, seen, frame?.aspectRatio ?: _photo.value.aspectRatio, now)
                 face = person?.head?.let { faceOnPreview(it, frame, mirrored = state.lens == Lens.FRONT) }
                 if (state.ready) followFace(now)
                 if (state.ready && state.autoShutter && !state.capturing && state.countdown == 0) {
                     // Đã chọn dáng thì phải đúng cả dáng mới tự chụp.
                     val posed = _poseChoice.value.picked == null || _poseProgress.value?.matched == true
-                    val framed = _guidance.value == Guidance.Good ||
-                        (_guidance.value == Guidance.None && _scene.value?.advice?.aligned == true)
+                    val stage = _stage.value
+                    val framed = when {
+                        stage != null -> _guidance.value == Guidance.Good && stage.ready
+                        person != null -> _guidance.value == Guidance.Good
+                        else -> _guidance.value == Guidance.None && _scene.value?.advice?.aligned == true
+                    }
                     val progress = autoShutter.update(framed && posed, now)
                     _autoProgress.value = if (progress < 1f) progress else 0f
                     if (progress == 1f) takePhoto()
@@ -471,7 +557,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         locationJob?.cancel()
         guidanceJob?.cancel()
         sceneJob?.cancel()
-        watchScene(wanted = false)
+        analyzer.sceneWanted = false
+        sceneCoach.reset()
+        stageCoach.reset()
+        _scene.value = null
+        _sceneMillis.value = null
+        _stage.value = null
         _guidance.value = Guidance.None
         _autoProgress.value = 0f
         resetControls()
@@ -518,6 +609,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
         /** Người mẫu bị che một chút thì chưa vội chuyển sang gợi ý cảnh. */
         const val ALONE_AFTER_NANOS = 1_200_000_000L
+
+        /** Vai rộng hơn chừng này phần chiều ngang ảnh là chụp cận. */
+        const val CLOSE_UP_WIDTH = 0.38f
+
+        /** Cỡ người khi chưa thấy ai, giống viền dáng chờ sẵn trong khung. */
+        const val DEFAULT_TORSO = 0.2f
         const val LOCATION_INTERVAL_MILLIS = 60_000L
         const val FOCUS_TIMEOUT_MILLIS = 5_000L
         const val BRIGHTEN_EV = 1f

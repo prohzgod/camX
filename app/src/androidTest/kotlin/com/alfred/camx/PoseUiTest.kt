@@ -2,12 +2,14 @@ package com.alfred.camx
 
 import android.Manifest
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
@@ -40,11 +43,17 @@ import com.alfred.camx.guidance.PoseTip
 import com.alfred.camx.guidance.Posture
 import com.alfred.camx.guidance.Side
 import com.alfred.camx.guidance.Vec
+import com.alfred.camx.guidance.outline.BodyShape
 import com.alfred.camx.guidance.rankPoses
+import com.alfred.camx.guidance.scene.CompositionKind
+import com.alfred.camx.guidance.scene.StageAdvice
+import com.alfred.camx.guidance.scene.StageMove
 import com.alfred.camx.pose.FavoritePoses
-import com.alfred.camx.pose.POSE_GHOST_TAG
-import com.alfred.camx.pose.PoseGhost
+import com.alfred.camx.pose.LocalBodyShape
+import com.alfred.camx.pose.POSE_GUIDE_TAG
+import com.alfred.camx.pose.PhotoFrame
 import com.alfred.camx.pose.PoseGrid
+import com.alfred.camx.pose.PoseGuide
 import com.alfred.camx.pose.PosePicker
 import com.alfred.camx.pose.poseTipText
 import kotlin.math.abs
@@ -104,46 +113,91 @@ class PoseUiTest {
     private fun PixelMap.count(color: Color): Int =
         (0 until width step 2).sumOf { x -> (0 until height step 2).count { y -> this[x, y].isNear(color) } }
 
-    @Test
-    fun ghostIsAnOutlineThatHighlightsThePartToFix() {
-        val goal = library.first { it.id == "coco-472610" }
-        val progress = MutableStateFlow<PoseProgress?>(
-            PoseProgress(PoseTip(BodyPart.LEFT_ARM, PoseAction.HAND_ON_HIP, Side.LEFT), 0.5f),
-        )
-        show {
-            Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Color.Blue)) {
-                PoseGhost(goal, MutableStateFlow(frameOf(goal.figure)), progress, mirrored = false, Modifier.matchParentSize())
-            }
-        }
-        val ghost = compose.onNodeWithTag(POSE_GHOST_TAG)
-        val fixing = ghost.captureToImage().toPixelMap()
-        assertTrue("No outline", fixing.count(Color.White) > 100)
-        // Giữa thân vẫn phải nhìn xuyên qua được, còn góc khung hình thì không bị vẽ lên.
-        assertTrue("Torso hides the person", fixing.at(0.5f, 0.4f).let { it.blue > 0.9f && it.red < 0.35f })
-        assertEquals(Color.Blue, fixing.at(0.03f, 0.03f))
-        // Tay trái của người mẫu nằm bên phải ảnh và được tô màu nhấn.
-        val elbow = goal.figure.left.elbow
-        val arm = fixing.at(0.5f + elbow.x * 0.22f / 0.75f, 0.48f + elbow.y * 0.22f)
-        assertTrue("Arm is $arm", arm.red > 0.7f && arm.blue < 0.5f)
+    private val progress = MutableStateFlow<PoseProgress?>(null)
+    private val stage = MutableStateFlow<StageAdvice?>(null)
+    private val photo = MutableStateFlow(PhotoFrame())
 
-        compose.runOnUiThread { progress.value = PoseProgress(null, 1f) }
-        compose.waitForIdle()
-        val matched = ghost.captureToImage().toPixelMap()
-        assertTrue("Outline is not green", matched.count(FrameColors.Good) > 100 && matched.count(Color.White) < 20)
+    private fun guide(goal: ModelPose, frame: PoseFrame?, mirrored: Boolean = false) = show {
+        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Color.Blue)) {
+            PoseGuide(
+                goal = goal,
+                shape = BodyShape.generic,
+                pose = MutableStateFlow(frame),
+                progress = progress,
+                stage = stage,
+                photo = photo,
+                mirrored = mirrored,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+    }
+
+    /** Viền được tính ở luồng khác và có hoạt cảnh, nên phải chờ tới khi hình đạt điều kiện. */
+    private fun captureWhen(what: String, ready: (PixelMap) -> Boolean): PixelMap {
+        var last: PixelMap? = null
+        try {
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.onNodeWithTag(POSE_GUIDE_TAG).captureToImage().toPixelMap().also { last = it }.let(ready)
+            }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("Never: $what. White ${last?.count(Color.White)}, green ${last?.count(FrameColors.Good)}", e)
+        }
+        return checkNotNull(last)
+    }
+
+    /** Tâm theo chiều ngang của mọi pixel khác nền, 0..1. */
+    private fun PixelMap.center(): Float {
+        val columns = (0 until width step 2).flatMap { x -> (0 until height step 2).filter { this[x, it] != Color.Blue }.map { x } }
+        return if (columns.isEmpty()) Float.NaN else columns.average().toFloat() / width
     }
 
     @Test
-    fun frontCameraMirrorsTheGhost() {
+    fun guideIsAnOutlineThatMarksThePartToFix() {
         val goal = library.first { it.id == "coco-472610" }
-        val frame = MutableStateFlow(frameOf(goal.figure))
-        val progress = MutableStateFlow<PoseProgress?>(null)
+        progress.value = PoseProgress(PoseTip(BodyPart.LEFT_ARM, PoseAction.HAND_ON_HIP, Side.LEFT), 0.5f)
+        guide(goal, frameOf(goal.figure))
+        // Tay trái của người mẫu nằm bên phải ảnh và được tô màu nhấn.
+        val elbow = goal.figure.left.elbow
+        fun PixelMap.arm() = at(0.5f + elbow.x * 0.22f / 0.75f, 0.48f + elbow.y * 0.22f)
+        val fixing = captureWhen("arm is marked") { it.arm().let { arm -> arm.red > 0.3f && arm.blue < 0.75f } }
+        assertTrue("No outline", fixing.count(Color.White) > 60)
+        // Giữa thân phải nhìn xuyên qua được, còn góc khung hình thì không bị vẽ lên.
+        assertEquals(Color.Blue, fixing.at(0.5f, 0.4f))
+        assertEquals(Color.Blue, fixing.at(0.03f, 0.03f))
+
+        compose.runOnUiThread { progress.value = PoseProgress(null, 1f) }
+        val matched = captureWhen("outline turns green") { it.count(FrameColors.Good) > 60 }
+        assertTrue("Still white", matched.count(Color.White) < 20)
+    }
+
+    @Test
+    fun guideStandsWhereTheCompositionWantsIt() {
+        val goal = library.first { it.id == "coco-472610" }
+        guide(goal, frameOf(goal.figure))
+        captureWhen("guide is on the person") { abs(it.center() - 0.5f) < 0.06f && it.count(Color.White) > 60 }
+        compose.runOnUiThread { stage.value = StageAdvice(CompositionKind.LEADING_LINES, 0.3f, byHead = false, StageMove.LEFT, ready = false) }
+        captureWhen("guide is on the stage") { abs(it.center() - 0.3f) < 0.06f }
+    }
+
+    /** Chọn dáng từ kho khi chưa có ai trong khung thì viền vẫn hiện sẵn, để người mẫu biết bước vào đâu. */
+    @Test
+    fun guideWaitsForSomeoneToStepIn() {
+        val goal = library.first { it.id == "coco-472610" }
+        stage.value = StageAdvice(CompositionKind.PARALLEL_LINES, 0.618f, byHead = false, move = null, ready = false)
+        guide(goal, frame = null)
+        captureWhen("guide waits on the stage") { abs(it.center() - 0.618f) < 0.06f && it.count(Color.White) > 60 }
+    }
+
+    @Test
+    fun frontCameraMirrorsTheGuide() {
+        val goal = library.first { it.id == "coco-472610" }
+        val frame = frameOf(goal.figure)
         fun capture(mirrored: Boolean): PixelMap {
-            show {
-                Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Color.Blue)) {
-                    PoseGhost(goal, frame, progress, mirrored, Modifier.matchParentSize())
-                }
-            }
-            return compose.onNodeWithTag(POSE_GHOST_TAG).captureToImage().toPixelMap()
+            guide(goal, frame, mirrored)
+            captureWhen("guide is drawn") { it.count(Color.White) > 60 }
+            // Chờ hoạt cảnh xong hẳn rồi mới so hai bên.
+            SystemClock.sleep(2_000)
+            return compose.onNodeWithTag(POSE_GUIDE_TAG).captureToImage().toPixelMap()
         }
         val back = capture(mirrored = false)
         val front = capture(mirrored = true)
@@ -156,6 +210,24 @@ class PoseUiTest {
             }
         }
         assertTrue("$same of $total", same > 0.97 * total)
+    }
+
+    @Test
+    fun cardsAreDrawnWithTheSameShape() {
+        val behind = library.first { it.figure.fromBehind }
+        val choice = PoseChoice(suggestions = listOf(library.first { !it.figure.fromBehind }, behind))
+        show {
+            CompositionLocalProvider(LocalBodyShape provides BodyShape.generic) {
+                PosePicker(choice, 3, mirrored = false, quarterTurn = 0, favorite = false, {}, { _, _ -> }, {}, {}, Modifier.background(Color.Blue))
+            }
+        }
+        fun card(number: Int) =
+            compose.onNodeWithContentDescription(compose.activity.getString(R.string.pose_choose, number)).captureToImage().toPixelMap()
+
+        fun PixelMap.bright() = (0 until width).sumOf { x -> (0 until height).count { this[x, it].red > 0.8f } }
+        fun PixelMap.hair() = (0 until width).sumOf { x -> (0 until height).count { this[x, it].isNear(Color(0xFF7A7A7A)) } }
+        compose.waitUntil(timeoutMillis = 10_000) { card(1).bright() > 30 && card(2).bright() > 30 }
+        assertTrue("Hair is missing", card(2).hair() > 2 * card(1).hair() + 10)
     }
 
     @Test
