@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -80,6 +82,32 @@ class PoseDetectorTest {
             assertTrue(mask.at(0.02f, 0.02f) < 0.2f && mask.at(0.98f, 0.02f) < 0.2f)
             val share = mask.values.count { value -> value > 0.5f } / mask.values.size.toFloat()
             assertTrue("Person covers $share", share in 0.02f..0.7f)
+        }
+    }
+
+    /** Thoát app rồi vào lại thật nhanh: model cũ chưa kịp đóng thì model mới đã mở. Lỗi ở đây làm văng cả tiến trình. */
+    @Test
+    fun openingAnotherModelDoesNotDisturbTheRunningOne() {
+        val results = ArrayBlockingQueue<Result<Int>>(1)
+        val photo = photo()
+        val opening = AtomicBoolean(true)
+        PoseDetector(
+            context = instrumentation.targetContext,
+            useGpu = false,
+            onResult = { _, landmarks, _ -> results.offer(Result.success(landmarks.size)) },
+            onError = { results.offer(Result.failure(it)) },
+        ).use { running ->
+            val opener = thread {
+                repeat(25) { PoseDetector(instrumentation.targetContext, useGpu = false, { _, _, _ -> }, {}).close() }
+                opening.set(false)
+            }
+            var timestamp = 0L
+            while (opening.get()) {
+                running.detect(photo, ++timestamp)
+                val found = results.poll(30, TimeUnit.SECONDS)
+                assertEquals("Frame $timestamp", 33, checkNotNull(found).getOrThrow())
+            }
+            opener.join()
         }
     }
 
