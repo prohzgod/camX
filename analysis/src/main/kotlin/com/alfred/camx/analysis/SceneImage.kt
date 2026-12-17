@@ -10,7 +10,7 @@ class SceneImage(val width: Int, val height: Int, val red: FloatArray, val green
     val aspectRatio: Float get() = width.toFloat() / height
 
     companion object {
-        /** Cạnh dài sau khi thu nhỏ. Nhỏ hơn thì mất các đường mảnh, lớn hơn thì chậm mà không thấy thêm gì. */
+        /** Cạnh dài tối thiểu sau khi thu nhỏ; khung 640 × 480 thì ra 320 × 240. Nhỏ hơn nữa là mất các đường mảnh. */
         const val LONG_SIDE = 240
 
         /** Trung bình từng ô vuông pixel, để đường chéo không bị răng cưa. */

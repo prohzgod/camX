@@ -120,7 +120,7 @@ Dáng người dùng đánh dấu yêu thích được xếp lên trước. Bả
 
 ## Nhận diện bố cục cảnh
 
-Khi không có người trong khung, app tìm bố cục của cảnh và chỉ cách ngắm. Không dùng thêm model: khung hình thu nhỏ còn cạnh dài khoảng 240 tới 320 pixel, rồi tìm bằng hình học, khoảng ba lần mỗi giây. Mã nằm ở `guidance/.../scene`.
+Khi không có người trong khung, app tìm bố cục của cảnh và chỉ cách ngắm. Không dùng thêm model: khung hình thu nhỏ còn cạnh dài 320 pixel, rồi tìm bằng hình học, khoảng ba lần mỗi giây. Mã nằm ở `guidance/.../scene`.
 
 | Bố cục | Máy nhận ra bằng cách nào | Gợi ý |
 | --- | --- | --- |
