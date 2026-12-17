@@ -61,7 +61,7 @@ fun ModeStrip(selected: CaptureMode, enabled: Boolean, onSelect: (CaptureMode) -
             val chosen = mode == selected
             Box(
                 modifier = Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 34.dp)
                     .selectable(chosen, enabled = enabled, role = Role.Tab) { onSelect(mode) }
                     .padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center,

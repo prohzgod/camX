@@ -72,9 +72,9 @@ import com.alfred.camx.pose.PoseGuide
 import com.alfred.camx.pose.PosePicker
 import com.alfred.camx.pose.PoseToggle
 
-private val TOP_BAR_HEIGHT = 56.dp
-private val CAPTURE_BAR_HEIGHT = 100.dp
-private val MODE_STRIP_HEIGHT = 36.dp
+private val TOP_BAR_HEIGHT = 52.dp
+private val CAPTURE_BAR_HEIGHT = 92.dp
+private val MODE_STRIP_HEIGHT = 34.dp
 
 /** Ba hàng của bảng chế độ: thẻ, lựa chọn, thanh trượt. */
 private val PANEL_HEIGHT = 126.dp

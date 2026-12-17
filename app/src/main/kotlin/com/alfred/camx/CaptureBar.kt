@@ -102,9 +102,9 @@ fun CaptureBar(
             val choice by poseChoice.collectAsStateWithLifecycle()
             val taken by burst.collectAsStateWithLifecycle()
             if (taken > 0f) {
-                ShutterRing(burst, poseProgress, Modifier.size(96.dp))
+                ShutterRing(burst, poseProgress, Modifier.size(90.dp))
             } else if (state.modes.guides && (state.autoShutter || choice.picked != null)) {
-                ShutterRing(autoProgress, poseProgress, Modifier.size(96.dp))
+                ShutterRing(autoProgress, poseProgress, Modifier.size(90.dp))
             }
             ShutterButton(state, recording, onShutter)
         }
@@ -175,7 +175,7 @@ private fun ShutterButton(state: CameraUiState, recording: RecordingState?, onCl
     )
     Box(
         modifier = Modifier
-            .size(80.dp)
+            .size(76.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
             .graphicsLayer()
