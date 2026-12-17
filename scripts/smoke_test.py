@@ -139,15 +139,39 @@ def check_tall_screen(directory: Path) -> None:
 
     # Kho dáng trượt xuống hết thì các nút bên dưới mới nhận được cú chạm.
     tap(wait_for_button("Mở ảnh vừa chụp"))
-    for name in ("Bộ lọc", "Ánh sáng", "Chi tiết", "Cắt, xoay", "Ghép", "Đóng dấu"):
+    for name in ("Bộ lọc", "Chân dung", "Ánh sáng", "Chi tiết", "Cắt, xoay", "Ghép", "Đóng dấu"):
         tap(wait_for(f"thẻ {name}", lambda: find_text(name)))
         time.sleep(3)
         (directory / f"editor-{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
+def check_modes(directory: Path) -> None:
+    """Chế độ chân dung và quay video chạy được trên bản đã rút gọn, và nút chụp không bị bảng nào che."""
+    for mode, start in (("Chuyên", "Chụp ảnh"), ("Sáng tạo", "Chụp ảnh"), ("Chân dung", "Chụp ảnh")):
+        tap(wait_for(f"chế độ {mode}", lambda mode=mode: find_text(mode)))
+        wait_for_button(start)
+        time.sleep(3)
+        (directory / f"mode-{mode}.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    tap(wait_for_button("Chụp ảnh"))
+    wait_for_button("Chụp ảnh")
+
+    tap(wait_for("chế độ Video", lambda: find_text("Video")))
+    tap(wait_for_button("Bắt đầu quay"))
+    stop = wait_for_button("Dừng quay")
+    time.sleep(3)
+    (directory / "mode-Video.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    tap(stop)
+    wait_for_button("Bắt đầu quay")
+    videos = adb("shell", "ls", "-l", "/sdcard/Movies/CamX").decode()
+    assert re.search(r"\d{5,} .*\.mp4", videos), f"Không thấy video: {videos}"
+    tap(wait_for("chế độ Ảnh", lambda: find_text("Ảnh")))
+    wait_for_button("Chụp ảnh")
+
+
 def main(apk: str, screenshot: Path) -> int:
     adb("install", "-r", apk)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
     adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     try:
         tap(wait_for_button("Chụp ảnh"))
@@ -164,6 +188,8 @@ def main(apk: str, screenshot: Path) -> int:
         wait_for("gợi ý máy nghiêng trái", lambda: find_text("Máy đang nghiêng trái. Chỉnh lại cho thẳng."))
         adb("emu", "sensor", "set", "acceleration", "0:9.81:0")
         check_tall_screen(screenshot.parent)
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        check_modes(screenshot.parent)
     except (TimeoutError, AssertionError) as error:
         print(f"::error::{error}")
         Path("logcat.txt").write_bytes(adb("logcat", "-d"))

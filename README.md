@@ -3,8 +3,8 @@
 App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem, kèm chỉnh sửa ảnh. Xử lý hoàn toàn trên máy,
 không cần mạng.
 
-**Đang ở giai đoạn 5:** chụp ảnh với lấy nét, chỉnh sáng, zoom, hẹn giờ và tự chụp; gợi ý bố cục và gợi ý dáng với 80
-dáng mẫu; chỉnh ảnh với 40 bộ lọc và dấu CamX.
+**Bản 1.0:** chụp ảnh có gợi ý bố cục và dáng; chân dung với xóa phông, làm đẹp và trang điểm; quay video tới 4K, quay
+chậm, quay nhanh; tám chế độ sáng tạo; chế độ chuyên nghiệp có RAW; chỉnh ảnh với 40 bộ lọc và dấu CamX.
 Lộ trình đầy đủ: [docs/plan.md](docs/plan.md).
 
 ## Cần cài
@@ -51,8 +51,10 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 | `app/…/editor` | Màn hình chỉnh ảnh: các bước hoàn tác, cắt, bộ lọc tự tạo, ghép ảnh |
 | `app/…/pose` | Chọn dáng, vẽ bóng dáng, câu nhắc |
 | `app/…/stamp` | Dấu CamX: nội dung, kiểu dáng, cách vẽ |
-| `camera/` | CameraX: preview, phân tích, lấy nét, ánh sáng, zoom, chụp, lưu ảnh |
-| `analysis/` | Nhận diện khung xương bằng MediaPipe, giữ nhịp, đo độ trễ |
+| `app/…/modes` | Các chế độ chụp và quay, bảng chọn của từng chế độ |
+| `camera/` | CameraX: preview, phân tích, lấy nét, ánh sáng, zoom, chỉnh tay, chụp, quay video |
+| `analysis/` | Nhận diện khung xương, phần ảnh có người và khuôn mặt bằng MediaPipe, giữ nhịp, đo độ trễ |
+| `effects/` | Xóa phông, làm đẹp, trang điểm và các hiệu ứng, vẽ bằng OpenGL. Shader ở `assets/shaders` |
 | `guidance/` | Luật bố cục, so khớp dáng, chọn gợi ý để hiện, đo độ nghiêng. Không gọi API Android |
 | `guidance/src/main/assets/poses.csv` | 80 dáng mẫu, tạo bằng `tools/pose-pipeline` |
 | `imaging/` | Cầu nối Kotlin tới lõi hậu kỳ |
@@ -60,7 +62,8 @@ công khai chỉ dành cho bản cài thử. Bản lên Google Play phải dùng
 | `rust/crates/imaging-jni` | Lớp JNI mỏng, đọc thẳng vùng nhớ của Bitmap |
 | `pose-data/` | Nguồn và giấy phép của ảnh dùng để tạo dáng mẫu |
 
-App không xin quyền Internet, và CI chặn bản build nào có quyền này. Quyền vị trí chỉ được xin khi người dùng tự bật
+App không xin quyền Internet, và CI chặn bản build nào có quyền này. Quyền micro chỉ được xin khi vào chế độ quay có
+tiếng. Quyền vị trí chỉ được xin khi người dùng tự bật
 lưu vị trí hoặc bấm lấy tọa độ cho dấu.
 
 Giao diện có tiếng Việt và tiếng Anh, mặc định tiếng Việt dù máy đặt ngôn ngữ nào. Thêm chuỗi mới phải thêm ở cả
@@ -68,7 +71,7 @@ Giao diện có tiếng Việt và tiếng Anh, mặc định tiếng Việt dù
 
 Phông chữ Be Vietnam Pro và Patrick Hand dùng giấy phép SIL Open Font 1.1, xem `licenses/`.
 
-Model nhận diện dáng (MediaPipe Pose Landmarker lite, Google, giấy phép Apache 2.0) được Gradle tải về lúc build và
-kiểm tra mã SHA-256.
+Hai model của MediaPipe (Pose Landmarker lite và Face Landmarker, Google, giấy phép Apache 2.0) được Gradle tải về lúc
+build và kiểm tra mã SHA-256.
 
 Module `poses` trong plan được gộp vào `guidance`, vì dữ liệu dáng chỉ là một file nhỏ.
