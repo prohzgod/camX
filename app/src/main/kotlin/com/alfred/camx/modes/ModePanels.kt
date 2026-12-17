@@ -381,7 +381,8 @@ private fun ShutterRow(viewModel: CameraViewModel, manual: ManualControls, range
 @Composable
 private fun FocusRow(viewModel: CameraViewModel, manual: ManualControls, nearest: Float) {
     // -0,08 là tự động, 0 là vô cực, 1 là gần nhất. Bình phương để phần xa, hay dùng hơn, không bị dồn vào một góc.
-    val at = manual.focusDiopters?.let { sqrt(it / nearest) } ?: -0.08f
+    val diopters = manual.focusDiopters
+    val at = diopters?.let { sqrt(it / nearest) } ?: -0.08f
     EditorSlider(
         label = stringResource(R.string.pro_focus),
         value = at,
@@ -390,9 +391,9 @@ private fun FocusRow(viewModel: CameraViewModel, manual: ManualControls, nearest
         onChange = { to -> viewModel.setManual(manual.copy(focusDiopters = if (to < -0.04f) null else to.coerceAtLeast(0f).let { it * it * nearest })) },
         onDone = {},
         text = when {
-            manual.focusDiopters == null -> stringResource(R.string.pro_auto)
-            manual.focusDiopters < 0.05f -> "∞"
-            else -> stringResource(R.string.meters, 1 / manual.focusDiopters)
+            diopters == null -> stringResource(R.string.pro_auto)
+            diopters < 0.05f -> "∞"
+            else -> stringResource(R.string.meters, 1 / diopters)
         },
         labelWidth = 60.dp,
     )

@@ -45,6 +45,10 @@ class PhotoStudio(context: Context) : AutoCloseable {
     /** Vẽ [look] lên ảnh. Trả về chính [photo] nếu không có gì để làm. */
     suspend fun render(photo: Bitmap, people: PhotoPeople, look: Look): Bitmap = work {
         if (look.isOff) return@work photo
+        paint(photo.shrunk(gl.maxSide()), people, look)
+    }
+
+    private fun paint(photo: Bitmap, people: PhotoPeople, look: Look): Bitmap =
         session(STILL_SAMPLES) { renderer ->
             val frame = texture(photo)
             val bytes = people.mask?.toBytes(0, mirrored = false)
@@ -57,7 +61,6 @@ class PhotoStudio(context: Context) : AutoCloseable {
                 faces.forEach { it.layers.release() }
             }
         }
-    }
 
     /**
      * Ghép những người ở các ảnh sau vào ảnh đầu tiên. Nền lệch nhau vì rung tay thì tự chỉnh lại.

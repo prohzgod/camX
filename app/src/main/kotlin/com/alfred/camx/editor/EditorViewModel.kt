@@ -14,6 +14,7 @@ import com.alfred.camx.CameraSettingsStore
 import com.alfred.camx.LocationSource
 import com.alfred.camx.PhotoFiles
 import com.alfred.camx.R
+import com.alfred.camx.effects.PhotoStudio
 import com.alfred.camx.imaging.Geometry
 import com.alfred.camx.imaging.LookTexture
 import com.alfred.camx.imaging.LookTweaks
@@ -40,6 +41,7 @@ import kotlinx.coroutines.withContext
 
 enum class EditorTab(@get:StringRes val label: Int, @get:DrawableRes val icon: Int) {
     LOOKS(R.string.tab_looks, R.drawable.ic_looks),
+    PORTRAIT(R.string.tab_portrait, R.drawable.ic_portrait),
     LIGHT(R.string.tab_light, R.drawable.ic_sun),
     DETAIL(R.string.tab_detail, R.drawable.ic_detail),
     CROP(R.string.tab_crop, R.drawable.ic_crop),
@@ -62,6 +64,8 @@ data class EditorState(
     /** Đang mở bảng tùy chỉnh bộ lọc. */
     val tuning: Boolean = false,
     val customLooks: List<CustomLook> = emptyList(),
+    /** Đã tìm mà không thấy ai trong ảnh. */
+    val nobody: Boolean = false,
     val message: EditorMessage? = null,
 ) {
     val customLook: CustomLook? get() = customLooks.firstOrNull { it.id == edit.lookId }
@@ -78,6 +82,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val library = LookLibrary(application)
     private val stampStore = StampStore(application)
     private val location = LocationSource(application)
+    private val studio = PhotoStudio(application)
+    private val portraits = PortraitLayer(studio)
     private val showTimings = CameraSettingsStore(application).load().measurements
 
     private var history = History(Edit())
@@ -121,8 +127,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             val pool = BitmapPool(size = 6)
             requests.filterNotNull().collect { request ->
                 try {
+                    val source = if (request.draft) request.photo.draft else request.photo.preview
                     val image = renderer.render(
-                        source = if (request.draft) request.photo.draft else request.photo.preview,
+                        source = portraits.apply(request.photo, source, request.edit.portrait),
                         edit = request.edit,
                         customLook = request.customLook,
                         lutSize = if (request.draft) PhotoProcessor.FAST_LUT else PhotoProcessor.FULL_LUT,
@@ -130,6 +137,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                         allocate = pool::take,
                     )
                     _preview.value = Preview(image.asImageBitmap(), request.wholeFrame)
+                    val people = request.photo.people
+                    _state.update { it.copy(nobody = people != null && !people.hasPerson && !people.hasFace) }
                 } catch (e: RuntimeException) {
                     Log.e(TAG, "Cannot render the preview", e)
                 }
@@ -369,7 +378,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val state = _state.value
         viewModelScope.launch {
             val image = withContext(Dispatchers.Default) {
-                EditRenderer(getApplication(), library).render(photo.preview, state.edit, state.customLook)
+                val source = portraits.apply(photo, photo.preview, state.edit.portrait)
+                EditRenderer(getApplication(), library).render(source, state.edit, state.customLook)
             }
             _collage.update { collage -> collage.withCell(0) { it.copy(image = image) } }
         }
@@ -465,12 +475,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun export(photo: LoadedPhoto, edit: Edit, customLook: CustomLook?): Uri = photo.withFullSize { full ->
-        val result = EditRenderer(getApplication(), library).render(full, edit, customLook)
-        try {
-            photo.save(result)
-        } finally {
-            result.recycle()
+    private suspend fun export(photo: LoadedPhoto, edit: Edit, customLook: CustomLook?): Uri {
+        // Làm đẹp cần thêm vài bản cùng cỡ trên GPU, nên ảnh phải nhỏ hơn một chút.
+        val maxPixels = if (edit.portrait.isOff) PhotoFiles.MAX_PIXELS else PORTRAIT_PIXELS
+        return photo.withFullSize(maxPixels) { full ->
+            val source = portraits.apply(photo, full, edit.portrait, keep = false)
+            val result = EditRenderer(getApplication(), library).render(source, edit, customLook)
+            try {
+                photo.save(result)
+            } finally {
+                result.recycle()
+                if (source !== full) source.recycle()
+            }
         }
     }
 
@@ -494,12 +510,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun showMessage(message: EditorMessage) = _state.update { it.copy(message = message) }
 
+    override fun onCleared() = studio.close()
+
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
     companion object {
         const val NO_LOOK = ""
         const val MAX_NAME_LENGTH = 24
         private const val TAG = "CamX"
+        private const val PORTRAIT_PIXELS = 12_000_000
         private const val COLLAGE_WIDTH = 2400
 
         /** LUT cỡ 65 dạng chữ dài khoảng 8 MB. */

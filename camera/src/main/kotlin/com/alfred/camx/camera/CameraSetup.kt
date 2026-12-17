@@ -6,11 +6,20 @@ import androidx.camera.core.CameraEffect
 import androidx.camera.video.Quality
 
 /** Độ phân giải quay, từ thấp tới cao. [lines] là cạnh ngắn của video. */
-enum class VideoQuality(val lines: Int, internal val quality: Quality) {
-    HD(720, Quality.HD),
-    FHD(1080, Quality.FHD),
-    QHD(1440, Quality.QHD),
-    UHD(2160, Quality.UHD),
+enum class VideoQuality(val lines: Int) {
+    HD(720),
+    FHD(1080),
+    QHD(1440),
+    UHD(2160),
+    ;
+
+    internal val quality: Quality
+        get() = when (this) {
+            HD -> Quality.HD
+            FHD -> Quality.FHD
+            QHD -> Quality.QHD
+            UHD -> Quality.UHD
+        }
 }
 
 /**

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.graphics.scale
 import com.alfred.camx.PhotoFiles
+import com.alfred.camx.effects.PhotoPeople
 import com.alfred.camx.imaging.PixelSize
 import com.alfred.camx.pixelSize
 import com.alfred.camx.stamp.ShotInfo
@@ -27,11 +28,18 @@ class LoadedPhoto private constructor(
     val isInGallery: Boolean get() = uri != null
     val size: PixelSize get() = preview.pixelSize
 
-    /** Đưa bản đủ cỡ cho [block]. Bản này tự giải phóng khi xong. */
+    /** Những người trong ảnh, null khi chưa cần tìm. Xem [PortraitLayer]. */
+    var people: PhotoPeople? = null
+
+    /**
+     * Đưa bản đủ cỡ cho [block]. Bản này tự giải phóng khi xong.
+     *
+     * @param maxPixels thu nhỏ bớt nếu ảnh lớn hơn chừng này.
+     */
     @Throws(IOException::class)
-    fun <T> withFullSize(block: (Bitmap) -> T): T {
+    suspend fun <T> withFullSize(maxPixels: Int, block: suspend (Bitmap) -> T): T {
         if (inMemory != null) return block(inMemory)
-        val full = files.open(checkNotNull(uri))
+        val full = files.open(checkNotNull(uri), maxPixels = maxPixels)
         return try {
             block(full)
         } finally {

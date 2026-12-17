@@ -1,5 +1,6 @@
 package com.alfred.camx.editor
 
+import com.alfred.camx.effects.PortraitLook
 import com.alfred.camx.imaging.Adjustments
 import com.alfred.camx.imaging.Geometry
 import com.alfred.camx.imaging.LookTweaks
@@ -14,6 +15,8 @@ data class Edit(
     val lookId: String? = null,
     val lookAmount: Float = 1f,
     val tweaks: LookTweaks = LookTweaks(),
+    /** Phông, da và trang điểm. Áp trước mọi thứ khác, như thể ảnh được chụp ra đã vậy. */
+    val portrait: PortraitLook = PortraitLook(),
     val stamp: Stamp = Stamp(),
     val info: ShotInfo = ShotInfo(),
 )

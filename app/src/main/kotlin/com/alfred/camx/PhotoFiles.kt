@@ -143,16 +143,16 @@ class PhotoFiles(private val context: Context) {
         }
     }
 
-    private companion object {
-        const val TAG = "CamX"
-        const val JPEG_QUALITY = 95
+    companion object {
+        private const val TAG = "CamX"
+        private const val JPEG_QUALITY = 95
 
         /** 16 MP: lớn hơn cỡ chụp thông thường, mà hai bản trong bộ nhớ vẫn chỉ khoảng 128 MB. */
         const val MAX_PIXELS = 16_000_000
 
-        val FILE_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.ROOT)
-        val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
-        val COPIED_TAGS = listOf(
+        private val FILE_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.ROOT)
+        private val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT)
+        private val COPIED_TAGS = listOf(
             ExifInterface.TAG_DATETIME,
             ExifInterface.TAG_DATETIME_ORIGINAL,
             ExifInterface.TAG_DATETIME_DIGITIZED,

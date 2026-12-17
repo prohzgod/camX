@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.LocalAppTheme
 import com.alfred.camx.R
 import com.alfred.camx.imaging.Adjustment
+import com.alfred.camx.modes.PortraitPanel
 
 private val LIGHT = listOf(
     Adjustment.BRIGHTNESS,
@@ -85,6 +86,14 @@ internal fun EditorPanels(state: EditorState, viewModel: EditorViewModel, onPick
     ) {
         when (state.tab) {
             EditorTab.LOOKS -> LooksPanel(state, viewModel, group, onGroup = { group = it })
+            EditorTab.PORTRAIT -> {
+                PortraitPanel(
+                    look = state.edit.portrait,
+                    onChange = { look -> viewModel.change { it.copy(portrait = look) } },
+                    onDone = viewModel::commit,
+                )
+                if (state.nobody) Hint(stringResource(R.string.portrait_nobody))
+            }
             EditorTab.LIGHT -> AdjustPanel(state, viewModel, LIGHT, light, onSelect = { light = it })
             EditorTab.DETAIL -> AdjustPanel(state, viewModel, DETAIL, detail, onSelect = { detail = it })
             EditorTab.CROP -> CropPanel(state, viewModel)
