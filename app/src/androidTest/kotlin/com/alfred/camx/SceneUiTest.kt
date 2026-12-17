@@ -183,16 +183,20 @@ class SceneUiTest {
     fun iconsTellTheKindsApartInBothOrientations() {
         val kinds = CompositionKind.entries
         var chosen: CompositionKind? = null
-        for (turn in listOf(0, 90)) {
-            show {
-                SceneKinds(SceneAdvice(corridor, SceneTarget(0.5f, 0.4f), null, kinds), turn, onChoose = { chosen = it }, Modifier.background(Color.Blue))
-            }
-            for (kind in kinds.drop(1)) {
-                chosen = null
-                val names = kindNames.getValue(kind)
-                compose.onNodeWithContentDescription(compose.activity.getString(names)).performScrollTo().performClick()
-                assertEquals("turn $turn", kind, chosen)
-            }
+        fun chips(shown: List<CompositionKind>, turn: Int) = show {
+            SceneKinds(SceneAdvice(corridor, SceneTarget(0.5f, 0.4f), null, shown), turn, onChoose = { chosen = it }, Modifier.background(Color.Blue))
+        }
+        chips(kinds, turn = 0)
+        for (kind in kinds.drop(1)) {
+            compose.onNodeWithContentDescription(compose.activity.getString(kindNames.getValue(kind))).performScrollTo().performClick()
+            assertEquals(kind, chosen)
+        }
+        // performScrollTo lặp mãi với nút đã xoay, nên mỗi lần chỉ hiện hai nút cho khỏi phải cuộn.
+        for (kind in kinds.drop(1)) {
+            chips(listOf(corridor.kind, kind), turn = 90)
+            chosen = null
+            compose.onNodeWithContentDescription(compose.activity.getString(kindNames.getValue(kind))).performClick()
+            assertEquals("Turned", kind, chosen)
         }
         show { Row { for (kind in kinds) CompositionIcon(kind, Color.White, Modifier.testTag(kind.name)) } }
         val drawn = kinds.map { kind ->
