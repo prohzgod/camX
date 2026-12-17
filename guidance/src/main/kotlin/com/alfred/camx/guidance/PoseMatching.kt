@@ -19,7 +19,7 @@ fun misfit(current: Figure, goal: Figure): Map<BodyPart, Float> = current.parts.
     val side = part.side
     when {
         part == BodyPart.TORSO ->
-            boneMisfit(current.shoulders, goal.shoulders) + 0.8f * abs(current.shoulderWidth - goal.shoulderWidth)
+            boneMisfit(current.shoulders, goal.shoulders) + turnMisfit(current, goal)
         part == BodyPart.HEAD ->
             boneMisfit(current.face - current.shoulders, goal.face - goal.shoulders)
         side == null -> 0f
@@ -27,6 +27,12 @@ fun misfit(current: Figure, goal: Figure): Map<BodyPart, Float> = current.parts.
         else -> limbMisfit(current[side], goal[side]) { Triple(it.hip, it.knee, it.ankle) }
     }
 }
+
+/** Quay ngược chiều là lệch lớn nhất, phải sửa trước rồi mới nói tới tay chân. */
+private fun turnMisfit(current: Figure, goal: Figure): Float =
+    if (current.fromBehind != goal.fromBehind) TURNED_AWAY else 0.8f * abs(current.shoulderWidth - goal.shoulderWidth)
+
+private const val TURNED_AWAY = 4f
 
 private fun limbMisfit(current: SideJoints, goal: SideJoints, joints: (SideJoints) -> Triple<Vec, Vec, Vec>): Float {
     val (top, bend, end) = joints(current)
@@ -72,8 +78,10 @@ internal fun distance(a: Figure, b: Figure, withLegs: Boolean): Float {
 /**
  * Xếp dáng cho người đang đứng như [current]: đẹp, dễ chuyển sang, và mỗi nhóm [GROUP_SIZE] dáng liền nhau
  * phải khác nhau rõ. Mỗi dáng được lật trái phải nếu như vậy gần tư thế hiện tại hơn.
+ *
+ * @param favorites id của các dáng người dùng thích, được ưu tiên hơn.
  */
-fun rankPoses(library: List<ModelPose>, current: Figure): List<ModelPose> {
+fun rankPoses(library: List<ModelPose>, current: Figure, favorites: Set<String> = emptySet()): List<ModelPose> {
     // Không thấy chân thì chỉ so nửa người trên, và dáng đứng hợp với cả ảnh nửa người.
     val posture = current.posture() ?: Posture.STANDING
     val withLegs = current.seesLegs
@@ -84,7 +92,9 @@ fun rankPoses(library: List<ModelPose>, current: Figure): List<ModelPose> {
             val flipped = distance(current, mirrored.figure, withLegs)
             if (plain <= flipped) pose to plain else mirrored to flipped
         }
-        .sortedByDescending { (pose, distance) -> pose.score / 100f - EFFORT_WEIGHT * distance }
+        .sortedByDescending { (pose, distance) ->
+            pose.score / 100f - EFFORT_WEIGHT * distance + if (pose.id in favorites) FAVORITE_BONUS else 0f
+        }
         .mapTo(mutableListOf()) { it.first }
 
     val ranked = mutableListOf<ModelPose>()
@@ -108,4 +118,5 @@ const val GROUP_SIZE = 3
 
 /** Càng lớn càng ưu tiên dáng dễ chuyển sang hơn là dáng điểm cao. */
 private const val EFFORT_WEIGHT = 0.9f
+private const val FAVORITE_BONUS = 0.4f
 private const val MIN_VARIETY = 0.3f

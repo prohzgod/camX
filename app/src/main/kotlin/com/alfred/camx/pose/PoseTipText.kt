@@ -25,6 +25,7 @@ private val PoseAction.text: Int
         PoseAction.LEAN -> R.string.tip_lean
         PoseAction.TURN -> R.string.tip_turn
         PoseAction.FACE_CAMERA -> R.string.tip_face_camera
+        PoseAction.TURN_BACK -> R.string.tip_turn_back
         PoseAction.TILT_HEAD -> R.string.tip_tilt_head
         PoseAction.LIFT_HEAD -> R.string.tip_lift_head
         PoseAction.RAISE_HAND -> R.string.tip_raise_hand

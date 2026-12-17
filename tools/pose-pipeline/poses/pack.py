@@ -14,9 +14,10 @@ from .skeleton import Joint
 
 HEADER = """\
 # Dáng mẫu của CamX, tạo bằng tools/pose-pipeline. Đừng sửa tay.
-# Nhãn khớp: COCO 2017, COCO Consortium, CC BY 4.0. https://cocodataset.org
+# Dáng coco-*: nhãn khớp của COCO 2017, COCO Consortium, CC BY 4.0. https://cocodataset.org
+# Dáng fav-*: tọa độ khớp đo từ ảnh mẫu do chủ dự án chọn, không kèm ảnh.
 # Gốc tọa độ là giữa hai hông, đơn vị là chiều dài thân, y hướng xuống.
-# id, tư thế, điểm, tay bị khuất, mặt x y, hướng mặt, rồi vai khuỷu cổ tay hông gối cổ chân bên trái và bên phải
+# id, tư thế, điểm, tay bị khuất, 1 là yêu thích sẵn, mặt x y, hướng mặt, rồi vai khuỷu cổ tay hông gối cổ chân bên trái và bên phải
 """
 
 # Dáng xếp sau bị trừ điểm, để chỉ hiện khi người dùng đã xem hết các dáng khác.
@@ -37,7 +38,7 @@ def posture(pose: dict) -> str:
     return "chair" if ankles > 0.75 else "floor"
 
 
-def row(pose: dict, later: bool) -> str:
+def row(pose: dict, later: bool = False, favorite: bool = False) -> str:
     points, seen = pose["points"], pose["visibility"]
     shoulders = (np.array(points[Joint.LEFT_SHOULDER]) + points[Joint.RIGHT_SHOULDER]) / 2
     hidden = "".join(
@@ -54,17 +55,20 @@ def row(pose: dict, later: bool) -> str:
         for joint in range(start, len(Joint), 2):
             numbers.extend(points[joint])
     score = pose["score"] - (LATER_PENALTY if later else 0)
-    return ",".join([pose["id"], posture(pose), str(score), hidden, *(f"{number:.3f}" for number in numbers)])
+    numbers = [f"{number:.3f}" for number in numbers]
+    return ",".join([pose["id"], posture(pose), str(score), hidden, str(int(favorite)), *numbers])
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("candidates", type=Path, help="thư mục chứa coco.json và coco-review.json")
+    parser.add_argument("candidates", type=Path, help="thư mục chứa coco.json, coco-review.json và favorites.json")
     parser.add_argument("output", type=Path)
     arguments = parser.parse_args()
     poses = {pose["id"]: pose for pose in json.loads((arguments.candidates / "coco.json").read_text(encoding="utf-8"))}
     review = json.loads((arguments.candidates / "coco-review.json").read_text(encoding="utf-8"))
-    rows = [row(poses[name], later=False) for name in review["first"]]
+    favorites = json.loads((arguments.candidates / "favorites.json").read_text(encoding="utf-8"))
+    rows = [row(pose, favorite=True) for pose in favorites]
+    rows += [row(poses[name]) for name in review["first"]]
     rows += [row(poses[name], later=True) for name in review["later"]]
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_text(HEADER + "\n".join(rows) + "\n", encoding="utf-8")

@@ -8,8 +8,11 @@ class ModelPose(
     val figure: Figure,
     /** Tay nằm sau thân người, nên bóng phải vẽ nó bên dưới. */
     val hiddenArms: Set<Side>,
+    /** Nằm sẵn trong danh sách yêu thích khi mới cài app. */
+    val starter: Boolean = false,
 ) {
-    fun mirrored() = ModelPose(id, posture, score, figure.mirrored(), hiddenArms.mapTo(mutableSetOf(), Side::other))
+    fun mirrored() =
+        ModelPose(id, posture, score, figure.mirrored(), hiddenArms.mapTo(mutableSetOf(), Side::other), starter)
 }
 
 object PoseLibrary {
@@ -21,7 +24,7 @@ object PoseLibrary {
 
     private fun parseLine(line: String): ModelPose {
         val fields = line.split(',')
-        val numbers = fields.drop(4).map(String::toFloat)
+        val numbers = fields.drop(5).map(String::toFloat)
         require(numbers.size == 27) { "Expected 27 numbers in ${fields[0]}, got ${numbers.size}" }
         val points = (listOf(numbers[0], numbers[1]) + numbers.drop(3)).chunked(2) { (x, y) -> Vec(x, y) }
         return ModelPose(
@@ -38,6 +41,7 @@ object PoseLibrary {
                 if ('L' in fields[3]) add(Side.LEFT)
                 if ('R' in fields[3]) add(Side.RIGHT)
             },
+            starter = fields[4] == "1",
         )
     }
 

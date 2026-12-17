@@ -132,6 +132,10 @@ def check_tall_screen(directory: Path) -> None:
     poses = wait_for("nút Dáng", lambda: find_bounds("Dáng"))
     assert frame[3] <= poses[1] and zoom[2] < poses[0], f"Nút Dáng sai chỗ: {frame} {zoom} {poses}"
     (directory / "camera.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    tap(wait_for("nút Kho dáng", lambda: find_text("Kho dáng")))
+    wait_for("dáng yêu thích", lambda: find_bounds("Dáng 1"))
+    (directory / "poses.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
 
     tap(last_photo)
     for name in ("Bộ lọc", "Ánh sáng", "Chi tiết", "Cắt, xoay", "Ghép", "Đóng dấu"):

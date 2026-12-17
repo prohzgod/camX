@@ -35,3 +35,10 @@ Mỗi ảnh là một dòng trong `sources.csv`. Ảnh thiếu dòng này sẽ k
 - Dùng được: ảnh CC0, phạm vi công cộng, CC BY (phải ghi tác giả), hoặc đã xin phép.
 - Không dùng: Pexels API và ảnh Unsplash thường, vì điều khoản hạn chế dùng cho AI và dataset.
 - Không dùng: ảnh cào từ Pinterest, Instagram hoặc ảnh không rõ giấy phép.
+
+## Các dáng đã có trong app
+
+| Mã | File | Nguồn |
+| --- | --- | --- |
+| `coco-*` | `candidates/coco.json` | Nhãn khớp của COCO 2017, CC BY 4.0 |
+| `fav-*` | `candidates/favorites.json` | 54 ảnh mẫu do chủ dự án chọn từ TikTok (`@goiymacdep1`). Chỉ giữ tọa độ 17 khớp, đo bằng MediaPipe rồi sửa tay chín ảnh. Không có ảnh nào trong repo. |

@@ -5,6 +5,9 @@ package com.alfred.camx.guidance
  * nếu không các dáng sẽ nhảy chỗ đúng lúc người dùng định chạm.
  */
 class PoseSuggester(private val library: List<ModelPose>) {
+    /** Đổi danh sách này không làm các dáng đang hiện nhảy chỗ, chỉ có tác dụng từ lần xếp sau. */
+    var favorites: Set<String> = emptySet()
+
     private var ranked: List<ModelPose> = emptyList()
     private var group = 0
     private var posture: Posture? = null
@@ -29,7 +32,7 @@ class PoseSuggester(private val library: List<ModelPose>) {
         val settle = if (posture == Posture.STANDING) LEAVE_STANDING_NANOS else SETTLE_NANOS
         if (seen != posture && nowNanos - candidateSinceNanos >= settle) {
             posture = seen
-            ranked = rankPoses(library, figure)
+            ranked = rankPoses(library, figure, favorites)
             group = 0
         }
         return current()

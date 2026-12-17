@@ -37,11 +37,14 @@ import com.alfred.camx.guidance.PoseAction
 import com.alfred.camx.guidance.PoseLibrary
 import com.alfred.camx.guidance.PoseProgress
 import com.alfred.camx.guidance.PoseTip
+import com.alfred.camx.guidance.Posture
 import com.alfred.camx.guidance.Side
 import com.alfred.camx.guidance.Vec
 import com.alfred.camx.guidance.rankPoses
+import com.alfred.camx.pose.FavoritePoses
 import com.alfred.camx.pose.POSE_GHOST_TAG
 import com.alfred.camx.pose.PoseGhost
+import com.alfred.camx.pose.PoseGrid
 import com.alfred.camx.pose.PosePicker
 import com.alfred.camx.pose.poseTipText
 import kotlin.math.abs
@@ -160,23 +163,37 @@ class PoseUiTest {
         val ranked = rankPoses(library, library.first().figure)
         var choice by mutableStateOf(PoseChoice(suggestions = ranked.take(3)))
         var asked = 0
+        var browsed = 0
+        var favorites by mutableStateOf(emptySet<String>())
         show {
             PosePicker(
                 choice = choice,
                 count = 3,
                 mirrored = false,
                 quarterTurn = 0,
+                favorite = choice.picked?.id in favorites,
                 onPick = { pose: ModelPose? -> choice = choice.copy(picked = pose) },
+                onFavorite = { id, favorite -> favorites = if (favorite) favorites + id else favorites - id },
                 onMore = { asked++ },
+                onBrowse = { browsed++ },
             )
         }
         val activity = compose.activity
         compose.onNodeWithText(activity.getString(R.string.pose_more)).performClick()
         assertEquals(1, asked)
+        compose.onNodeWithText(activity.getString(R.string.pose_browse)).performClick()
+        assertEquals(1, browsed)
         compose.onNodeWithContentDescription(activity.getString(R.string.pose_choose, 2)).performClick()
         compose.waitForIdle()
         assertEquals(ranked[1].id, choice.picked?.id)
         compose.onAllNodesWithContentDescription(activity.getString(R.string.pose_choose, 1)).assertCountEquals(0)
+
+        compose.onNodeWithContentDescription(activity.getString(R.string.pose_favorite)).performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(ranked[1].id), favorites)
+        compose.onNodeWithContentDescription(activity.getString(R.string.pose_unfavorite)).performClick()
+        compose.waitForIdle()
+        assertTrue(favorites.isEmpty())
 
         val before = choice.picked!!.figure.left.wrist
         compose.onNodeWithText(activity.getString(R.string.pose_flip)).performClick()
@@ -186,6 +203,56 @@ class PoseUiTest {
         compose.onNodeWithText(activity.getString(R.string.pose_change)).performClick()
         compose.waitForIdle()
         assertEquals(null, choice.picked)
+    }
+
+    @Test
+    fun galleryFiltersAndMarksFavorites() {
+        val activity = compose.activity
+        val seated = library.filter { it.posture != Posture.STANDING }
+        var favorites by mutableStateOf(setOf(library[0].id, library[1].id))
+        var picked: ModelPose? = null
+        show {
+            CamXTheme(AppTheme.FILM_GOLD) {
+                PoseGrid(
+                    library = library,
+                    favorites = favorites,
+                    pickedId = library[1].id,
+                    mirrored = false,
+                    onPick = { picked = it },
+                    onFavorite = { id, favorite -> favorites = if (favorite) favorites + id else favorites - id },
+                    modifier = Modifier.background(Color.Black),
+                )
+            }
+        }
+        fun card(number: Int) = compose.onNodeWithContentDescription(activity.getString(R.string.pose_number, number))
+
+        // Mở ra là danh sách yêu thích.
+        card(1).assertExists()
+        card(3).assertDoesNotExist()
+        compose.onNodeWithContentDescription(activity.getString(R.string.pose_unfavorite_number, 1)).performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(library[1].id), favorites)
+        // Lỡ tay bỏ tim thì dáng vẫn còn đó để bấm lại.
+        compose.onNodeWithContentDescription(activity.getString(R.string.pose_favorite_number, 1)).assertExists()
+
+        compose.onNodeWithText(activity.getString(R.string.pose_filter_sitting)).performClick()
+        compose.waitForIdle()
+        card(library.indexOf(seated.first()) + 1).performClick()
+        assertEquals(seated.first().id, picked?.id)
+    }
+
+    @Test
+    fun favoritesAreRemembered() {
+        val store = FavoritePoses(compose.activity)
+        val starters = library.filter { it.starter }.map { it.id }.toSet()
+        assertEquals(starters, store.load(library))
+        val (starter, other) = library.first { it.starter }.id to library.first { !it.starter }.id
+        store.set(starter, false)
+        store.set(other, true)
+        assertEquals(starters - starter + other, FavoritePoses(compose.activity).load(library))
+        store.set(starter, true)
+        store.set(other, false)
+        assertEquals(starters, FavoritePoses(compose.activity).load(library))
     }
 
     @Test

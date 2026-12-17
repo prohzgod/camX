@@ -61,6 +61,19 @@
     <string name="pose_more">More</string>
     <string name="pose_flip">Flip</string>
     <string name="pose_change">Change</string>
+    <string name="pose_browse">Browse</string>
+    <string name="pose_gallery">Choose a pose</string>
+    <string name="pose_filter_favorites">Favorites</string>
+    <string name="pose_filter_all">All</string>
+    <string name="pose_filter_standing">Standing</string>
+    <string name="pose_filter_sitting">Sitting</string>
+    <string name="pose_no_favorites">No favorites yet. Choose All, then tap the heart on a pose you like.</string>
+    <string name="pose_number">Pose %1$d</string>
+    <string name="pose_number_behind">Pose %1$d, from behind</string>
+    <string name="pose_favorite">Add to favorites</string>
+    <string name="pose_unfavorite">Remove from favorites</string>
+    <string name="pose_favorite_number">Add pose %1$d to favorites</string>
+    <string name="pose_unfavorite_number">Remove pose %1$d from favorites</string>
     <string name="pose_matched">That\'s the pose, hold it</string>
     <string name="pose_need_body">Step back to show the person from the hips up.</string>
     <!-- Left and right of the person in the photo. -->
@@ -69,6 +82,7 @@
     <string name="tip_lean">Lean a little to the %1$s</string>
     <string name="tip_turn">Turn the body to the %1$s</string>
     <string name="tip_face_camera">Turn towards the camera</string>
+    <string name="tip_turn_back">Turn your back to the camera</string>
     <string name="tip_tilt_head">Tilt the head slightly %1$s</string>
     <string name="tip_lift_head">Lift the chin a little</string>
     <string name="tip_raise_hand">Raise the %1$s hand high</string>

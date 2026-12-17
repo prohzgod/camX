@@ -60,6 +60,19 @@
     <string name="pose_more">Khác</string>
     <string name="pose_flip">Lật</string>
     <string name="pose_change">Đổi</string>
+    <string name="pose_browse">Kho dáng</string>
+    <string name="pose_gallery">Chọn dáng</string>
+    <string name="pose_filter_favorites">Yêu thích</string>
+    <string name="pose_filter_all">Tất cả</string>
+    <string name="pose_filter_standing">Đứng</string>
+    <string name="pose_filter_sitting">Ngồi</string>
+    <string name="pose_no_favorites">Chưa có dáng yêu thích. Chọn Tất cả rồi chạm trái tim ở dáng bạn thích.</string>
+    <string name="pose_number">Dáng %1$d</string>
+    <string name="pose_number_behind">Dáng %1$d, quay lưng</string>
+    <string name="pose_favorite">Thêm vào yêu thích</string>
+    <string name="pose_unfavorite">Bỏ khỏi yêu thích</string>
+    <string name="pose_favorite_number">Thêm dáng %1$d vào yêu thích</string>
+    <string name="pose_unfavorite_number">Bỏ dáng %1$d khỏi yêu thích</string>
     <string name="pose_matched">Khớp dáng, giữ yên</string>
     <string name="pose_need_body">Lùi lại để thấy người từ hông trở lên.</string>
     <!-- Trái, phải của người được chụp. -->
@@ -68,6 +81,7 @@
     <string name="tip_lean">Ngả người sang %1$s một chút</string>
     <string name="tip_turn">Xoay người chéo sang %1$s</string>
     <string name="tip_face_camera">Quay người về phía máy</string>
+    <string name="tip_turn_back">Quay lưng về phía máy</string>
     <string name="tip_tilt_head">Nghiêng đầu nhẹ sang %1$s</string>
     <string name="tip_lift_head">Ngẩng đầu lên một chút</string>
     <string name="tip_raise_hand">Giơ tay %1$s lên cao</string>

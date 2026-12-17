@@ -1,6 +1,5 @@
 package com.alfred.camx.pose
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,11 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,9 +32,7 @@ import com.alfred.camx.FrameColors
 import com.alfred.camx.LocalAppTheme
 import com.alfred.camx.PoseChoice
 import com.alfred.camx.R
-import com.alfred.camx.guidance.Figure
 import com.alfred.camx.guidance.ModelPose
-import com.alfred.camx.guidance.Side
 import com.alfred.camx.upright
 
 private val CARD_WIDTH = 64.dp
@@ -71,10 +66,10 @@ fun PoseToggle(enabled: Boolean, onFrame: Boolean, onChange: (Boolean) -> Unit, 
 }
 
 /**
- * Cột ở mép phải khung hình: các dáng gợi ý, hoặc dáng đã chọn cùng nút lật và nút đổi.
+ * Cột ở mép phải khung hình: các dáng gợi ý và lối vào kho dáng, hoặc dáng đã chọn cùng các nút của nó.
  *
  * @param count số dáng vừa với chiều cao khung hình.
- * @param mirrored camera trước hiện hình như soi gương, nên hình nhỏ cũng phải lật theo cho giống bóng.
+ * @param favorite dáng đang chọn có nằm trong danh sách yêu thích không.
  * @param onPick null là bỏ chọn.
  */
 @Composable
@@ -83,23 +78,27 @@ fun PosePicker(
     count: Int,
     mirrored: Boolean,
     quarterTurn: Int,
+    favorite: Boolean,
     onPick: (ModelPose?) -> Unit,
+    onFavorite: (id: String, favorite: Boolean) -> Unit,
     onMore: () -> Unit,
+    onBrowse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val picked = choice.picked
-    if (picked == null && choice.suggestions.isEmpty()) return
     val turned = Modifier.upright(quarterTurn)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (picked != null) {
             PoseCard(picked, mirrored, stringResource(R.string.pose_clear), { onPick(null) }, turned, active = true)
+            FavoriteToggle(favorite, { onFavorite(picked.id, it) }, turned)
             PoseButton(stringResource(R.string.pose_flip), { onPick(picked.mirrored()) }, turned)
             PoseButton(stringResource(R.string.pose_change), { onPick(null) }, turned)
         } else {
             choice.suggestions.take(count).forEachIndexed { index, pose ->
                 PoseCard(pose, mirrored, stringResource(R.string.pose_choose, index + 1), { onPick(pose) }, turned)
             }
-            PoseButton(stringResource(R.string.pose_more), onMore, turned)
+            if (choice.suggestions.isNotEmpty()) PoseButton(stringResource(R.string.pose_more), onMore, turned)
+            PoseButton(stringResource(R.string.pose_browse), onBrowse, turned)
         }
     }
 }
@@ -128,7 +127,22 @@ private fun PoseCard(
                 selected = active
             },
     ) {
-        PoseThumbnail(if (mirrored) remember(pose) { pose.mirrored() } else pose, Modifier.fillMaxSize().padding(6.dp).then(turned))
+        PoseThumbnail(pose, mirrored, Modifier.fillMaxSize().padding(6.dp).then(turned))
+    }
+}
+
+@Composable
+private fun FavoriteToggle(favorite: Boolean, onChange: (Boolean) -> Unit, turned: Modifier) {
+    Box(
+        modifier = Modifier
+            .width(CARD_WIDTH)
+            .height(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(FrameColors.Scrim)
+            .toggleable(favorite, role = Role.Checkbox, onValueChange = onChange),
+        contentAlignment = Alignment.Center,
+    ) {
+        FavoriteIcon(favorite, stringResource(if (favorite) R.string.pose_unfavorite else R.string.pose_favorite), turned)
     }
 }
 
@@ -146,38 +160,10 @@ private fun PoseButton(text: String, onClick: () -> Unit, turned: Modifier) {
         Text(
             text = text,
             color = Color.White,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             modifier = turned,
         )
     }
-}
-
-@Composable
-private fun PoseThumbnail(pose: ModelPose, modifier: Modifier) {
-    val parts = remember(pose) { silhouetteOf(pose.figure, pose.hiddenArms) }
-    val bounds = remember(pose) { FigureBounds(pose.figure) }
-    Canvas(modifier) {
-        val unit = minOf(size.width / bounds.width, size.height / bounds.height)
-        val corner = Offset((size.width - bounds.width * unit) / 2, (size.height - bounds.height * unit) / 2)
-        for (part in parts) {
-            // Viền tối tách tay khỏi thân, nếu không cả người thành một mảng trắng.
-            for ((color, grow) in listOf(OUTLINE to 1.dp.toPx(), Color.White to 0f)) {
-                drawPart(part, color, unit, grow) { corner + Offset((it.x - bounds.left) * unit, (it.y - bounds.top) * unit) }
-            }
-        }
-    }
-}
-
-private val OUTLINE = Color(0xFF333333)
-
-/** Khung bao quanh cả người, kể cả tóc, bàn tay và bàn chân. Đơn vị là chiều dài thân. */
-private class FigureBounds(figure: Figure) {
-    private val points = Side.entries.map { figure[it] }
-        .flatMap { listOf(it.shoulder, it.elbow, it.wrist, it.hip, it.knee, it.ankle) } + figure.face
-    val left = points.minOf { it.x } - 0.25f
-    val top = points.minOf { it.y } - 0.3f
-    val width = points.maxOf { it.x } + 0.25f - left
-    val height = points.maxOf { it.y } + 0.22f - top
 }

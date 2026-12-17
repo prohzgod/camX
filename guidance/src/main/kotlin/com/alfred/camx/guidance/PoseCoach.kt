@@ -8,6 +8,7 @@ enum class PoseAction {
     LEAN,
     TURN,
     FACE_CAMERA,
+    TURN_BACK,
     TILT_HEAD,
     LIFT_HEAD,
     RAISE_HAND,
@@ -117,23 +118,26 @@ internal fun advise(part: BodyPart, current: Figure, goal: ModelPose): PoseTip {
     }
 }
 
-/** Người được chụp nhìn về phía máy, nên bên phải của ảnh là bên trái của họ. */
-private fun sideTowards(x: Float): Side = if (x > 0) Side.LEFT else Side.RIGHT
+/** Người nhìn về phía máy thì bên phải của ảnh là bên trái của họ. Quay lưng thì ngược lại. */
+private fun Figure.sideTowards(x: Float): Side = if ((x > 0) != fromBehind) Side.LEFT else Side.RIGHT
 
 private fun adviseTorso(current: Figure, goal: Figure): PoseTip {
     val lean = goal.shoulders.x - current.shoulders.x
     val width = goal.shoulderWidth - current.shoulderWidth
     return when {
-        abs(lean) > abs(width) -> PoseTip(BodyPart.TORSO, PoseAction.LEAN, sideTowards(lean))
-        width < 0 -> PoseTip(BodyPart.TORSO, PoseAction.TURN, sideTowards(goal.facing))
-        else -> PoseTip(BodyPart.TORSO, PoseAction.FACE_CAMERA)
+        goal.fromBehind && !current.fromBehind -> PoseTip(BodyPart.TORSO, PoseAction.TURN_BACK)
+        current.fromBehind && !goal.fromBehind -> PoseTip(BodyPart.TORSO, PoseAction.FACE_CAMERA)
+        abs(lean) > abs(width) -> PoseTip(BodyPart.TORSO, PoseAction.LEAN, goal.sideTowards(lean))
+        width < 0 -> PoseTip(BodyPart.TORSO, PoseAction.TURN, goal.sideTowards(goal.facing))
+        // Vai cần mở rộng ra: quay thẳng vào máy, hoặc quay lưng hẳn lại.
+        else -> PoseTip(BodyPart.TORSO, if (goal.fromBehind) PoseAction.TURN_BACK else PoseAction.FACE_CAMERA)
     }
 }
 
 private fun adviseHead(current: Figure, goal: Figure): PoseTip {
     val shift = (goal.face - goal.shoulders).x - (current.face - current.shoulders).x
     return if (abs(shift) > 0.05f) {
-        PoseTip(BodyPart.HEAD, PoseAction.TILT_HEAD, sideTowards(shift))
+        PoseTip(BodyPart.HEAD, PoseAction.TILT_HEAD, goal.sideTowards(shift))
     } else {
         PoseTip(BodyPart.HEAD, PoseAction.LIFT_HEAD)
     }

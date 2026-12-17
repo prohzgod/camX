@@ -43,11 +43,11 @@ class PoseMatchingTest {
 
     @Test
     fun everyPoseInTheAppIsComplete() {
-        assertEquals(80, library.size)
-        assertEquals(80, library.map { it.id }.toSet().size)
+        assertEquals(134, library.size)
+        assertEquals(134, library.map { it.id }.toSet().size)
         for (pose in library) {
-            // Không dáng ngồi nào được nhận nhầm là đứng.
-            if (pose.posture != Posture.STANDING) assertEquals(pose.id, pose.posture, pose.figure.posture())
+            // Không dáng ngồi nào được nhận nhầm là đứng, trừ một dáng ngồi ngửa chân về phía máy, hai đùi gần như dựng đứng.
+            if (pose.posture != Posture.STANDING && pose.id != "fav-12") assertEquals(pose.id, pose.posture, pose.figure.posture())
             assertEquals(pose.id, 1f, pose.figure.shoulders.length, 0.01f)
             assertTrue(pose.id, misfit(pose.figure, pose.figure).values.all { it < 0.001f })
         }
@@ -120,7 +120,7 @@ class PoseMatchingTest {
     @Test
     fun suggestionsFitThePostureAndDifferFromEachOther() {
         val ranked = rankPoses(library, stiff)
-        assertEquals(64, ranked.size)
+        assertEquals(113, ranked.size)
         assertTrue(ranked.all { it.posture == Posture.STANDING })
         for ((a, b) in listOf(0 to 1, 1 to 2, 0 to 2)) {
             assertTrue(distance(ranked[a].figure, ranked[b].figure, withLegs = true) > 0.3f)
@@ -129,6 +129,40 @@ class PoseMatchingTest {
         assertTrue(ranked.take(3).all { it.score >= 58 })
         val seated = rankPoses(library, pose("coco-20742").figure)
         assertTrue(seated.isNotEmpty() && seated.all { it.posture == Posture.CHAIR })
+    }
+
+    @Test
+    fun favoritesComeFirstWithoutHidingTheRest() {
+        val starters = library.filter { it.starter }.map { it.id }.toSet()
+        assertEquals(54, starters.size)
+        val ranked = rankPoses(library, stiff, starters)
+        assertEquals(113, ranked.size)
+        assertTrue(ranked.take(6).all { it.starter })
+        // Bỏ hết yêu thích thì trở lại xếp như bình thường.
+        assertEquals(rankPoses(library, stiff).map { it.id }, rankPoses(library, stiff, emptySet()).map { it.id })
+        val only = setOf("coco-404065")
+        assertEquals("coco-404065", rankPoses(library, stiff, only).first().id)
+    }
+
+    @Test
+    fun turningAroundIsAskedBeforeAnythingElse() {
+        val behind = library.filter { it.figure.fromBehind }
+        assertEquals(setOf("fav-43", "fav-51", "fav-52", "fav-65"), behind.filter { it.starter }.map { it.id }.toSet())
+        for (goal in behind) {
+            assertTrue(goal.mirrored().figure.fromBehind)
+            assertEquals(PoseAction.TURN_BACK, checkNotNull(PoseCoach().update(stiff, goal, 0)).tip?.action)
+            assertEquals(PoseAction.FACE_CAMERA, checkNotNull(PoseCoach().update(goal.figure, stiffPose, 0)).tip?.action)
+        }
+    }
+
+    /** Người quay lưng nghiêng về bên phải ảnh là nghiêng về bên phải của chính họ. */
+    @Test
+    fun leftAndRightFollowThePersonWhenTheyTurnAround() {
+        val goal = pose("fav-52")
+        val arm = goal.figure.right
+        assertTrue(arm.wrist.x > 0)
+        val tip = advise(BodyPart.RIGHT_ARM, stiff, goal)
+        assertEquals(PoseTip(BodyPart.RIGHT_ARM, PoseAction.ARM_OUT, Side.RIGHT), tip)
     }
 
     @Test

@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.camera.Lens
 import com.alfred.camx.editor.EditorActivity
 import com.alfred.camx.guidance.GROUP_SIZE
+import com.alfred.camx.pose.PoseGallery
 import com.alfred.camx.pose.PoseGhost
 import com.alfred.camx.pose.PosePicker
 import com.alfred.camx.pose.PoseToggle
@@ -67,6 +68,7 @@ fun CameraScreen(viewModel: CameraViewModel) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var attempt by remember { mutableIntStateOf(0) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var galleryOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(lifecycleOwner, state.lens, attempt) {
         viewModel.openCamera(lifecycleOwner, state.lens)
@@ -87,7 +89,13 @@ fun CameraScreen(viewModel: CameraViewModel) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             TopBar(state, viewModel, onOpenSettings = { settingsOpen = true }, Modifier.height(TOP_BAR_HEIGHT))
             Box(Modifier.height(frameHeight).aspectRatio(3f / 4f), contentAlignment = Alignment.Center) {
-                Viewfinder(viewModel, state, zoomInside = !zoomBelow, Modifier.fillMaxSize().clipToBounds().background(Color.Black))
+                Viewfinder(
+                    viewModel = viewModel,
+                    state = state,
+                    zoomInside = !zoomBelow,
+                    onBrowsePoses = { galleryOpen = true },
+                    modifier = Modifier.fillMaxSize().clipToBounds().background(Color.Black),
+                )
                 state.error?.let { error ->
                     ErrorMessage(
                         text = stringResource(error),
@@ -124,11 +132,37 @@ fun CameraScreen(viewModel: CameraViewModel) {
         }
     }
     if (settingsOpen) QuickSettings(state, viewModel, onDismiss = { settingsOpen = false })
+    if (galleryOpen) Poses(viewModel, state, onDismiss = { galleryOpen = false })
+}
+
+@Composable
+private fun Poses(viewModel: CameraViewModel, state: CameraUiState, onDismiss: () -> Unit) {
+    val library by viewModel.poseLibrary.collectAsStateWithLifecycle()
+    val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+    val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
+    PoseGallery(
+        library = library,
+        favorites = favorites,
+        pickedId = choice.picked?.id,
+        mirrored = state.lens == Lens.FRONT,
+        onPick = { pose ->
+            viewModel.pickPose(pose)
+            onDismiss()
+        },
+        onFavorite = viewModel::setFavorite,
+        onDismiss = onDismiss,
+    )
 }
 
 /** Khung hình và mọi lớp vẽ đè lên nó, từ dưới lên trên. */
 @Composable
-private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, zoomInside: Boolean, modifier: Modifier) {
+private fun Viewfinder(
+    viewModel: CameraViewModel,
+    state: CameraUiState,
+    zoomInside: Boolean,
+    onBrowsePoses: () -> Unit,
+    modifier: Modifier,
+) {
     val surfaceRequest by viewModel.surfaceRequest.collectAsStateWithLifecycle()
     Box(modifier) {
         surfaceRequest?.let { request ->
@@ -168,7 +202,7 @@ private fun Viewfinder(viewModel: CameraViewModel, state: CameraUiState, zoomIns
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
             )
         }
-        if (state.ready) PoseColumn(viewModel, state, showToggle = zoomInside, Modifier.fillMaxSize())
+        if (state.ready) PoseColumn(viewModel, state, showToggle = zoomInside, onBrowsePoses, Modifier.fillMaxSize())
         ShutterBlink(state.shots, Modifier.fillMaxSize())
     }
 }
@@ -187,7 +221,13 @@ private fun PickedPose(viewModel: CameraViewModel, state: CameraUiState, modifie
 
 /** Gợi ý dáng ở góc trên bên phải, chỗ ít khi che người. Khung thấp thì bớt một dáng cho vừa. */
 @Composable
-private fun PoseColumn(viewModel: CameraViewModel, state: CameraUiState, showToggle: Boolean, modifier: Modifier) {
+private fun PoseColumn(
+    viewModel: CameraViewModel,
+    state: CameraUiState,
+    showToggle: Boolean,
+    onBrowse: () -> Unit,
+    modifier: Modifier,
+) {
     BoxWithConstraints(modifier) {
         val count = if (maxHeight < 400.dp) GROUP_SIZE - 1 else GROUP_SIZE
         Column(
@@ -202,15 +242,21 @@ private fun PoseColumn(viewModel: CameraViewModel, state: CameraUiState, showTog
                     onChange = { on -> viewModel.updateSettings { it.copy(poses = on) } },
                 )
             }
-            val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
-            PosePicker(
-                choice = choice,
-                count = count,
-                mirrored = state.lens == Lens.FRONT,
-                quarterTurn = state.quarterTurn,
-                onPick = viewModel::pickPose,
-                onMore = viewModel::nextPoses,
-            )
+            if (state.settings.poses) {
+                val choice by viewModel.poseChoice.collectAsStateWithLifecycle()
+                val favorites by viewModel.favorites.collectAsStateWithLifecycle()
+                PosePicker(
+                    choice = choice,
+                    count = count,
+                    mirrored = state.lens == Lens.FRONT,
+                    quarterTurn = state.quarterTurn,
+                    favorite = choice.picked?.id in favorites,
+                    onPick = viewModel::pickPose,
+                    onFavorite = viewModel::setFavorite,
+                    onMore = viewModel::nextPoses,
+                    onBrowse = onBrowse,
+                )
+            }
         }
     }
 }

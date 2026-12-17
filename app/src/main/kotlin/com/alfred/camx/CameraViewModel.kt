@@ -31,6 +31,7 @@ import com.alfred.camx.guidance.PoseProgress
 import com.alfred.camx.guidance.PoseSuggester
 import com.alfred.camx.guidance.Scene
 import com.alfred.camx.guidance.TiltMeter
+import com.alfred.camx.pose.FavoritePoses
 import com.alfred.camx.stamp.StampedCopy
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -85,6 +86,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val tiltMeter = TiltMeter()
     private val faceFocus = FaceFocus()
 
+    private val favoriteStore = FavoritePoses(application)
+
     /** Null cho tới khi đọc xong thư viện dáng. */
     private var suggester: PoseSuggester? = null
     private val coach = PoseCoach()
@@ -130,6 +133,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val _poseChoice = MutableStateFlow(PoseChoice())
     val poseChoice: StateFlow<PoseChoice> = _poseChoice.asStateFlow()
 
+    private val _poseLibrary = MutableStateFlow<List<ModelPose>>(emptyList())
+    val poseLibrary: StateFlow<List<ModelPose>> = _poseLibrary.asStateFlow()
+
+    /** Id của các dáng yêu thích. */
+    private val _favorites = MutableStateFlow<Set<String>>(emptySet())
+    val favorites: StateFlow<Set<String>> = _favorites.asStateFlow()
+
     /** Người mẫu đã giống dáng đang chọn tới đâu. Null khi chưa chọn dáng hoặc không thấy đủ người. */
     private val _poseProgress = MutableStateFlow<PoseProgress?>(null)
     val poseProgress: StateFlow<PoseProgress?> = _poseProgress.asStateFlow()
@@ -139,7 +149,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             val library = withContext(Dispatchers.IO) {
                 application.assets.open(PoseLibrary.ASSET).bufferedReader().useLines { PoseLibrary.parse(it) }
             }
-            suggester = PoseSuggester(library)
+            _poseLibrary.value = library
+            _favorites.value = favoriteStore.load(library)
+            suggester = PoseSuggester(library).also { it.favorites = _favorites.value }
         }
     }
 
@@ -270,6 +282,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun pickPose(pose: ModelPose?) {
         _poseProgress.value = null
         _poseChoice.update { it.copy(picked = pose) }
+    }
+
+    fun setFavorite(id: String, favorite: Boolean) {
+        favoriteStore.set(id, favorite)
+        _favorites.update { if (favorite) it + id else it - id }
+        suggester?.favorites = _favorites.value
     }
 
     fun nextPoses() {

@@ -83,6 +83,9 @@ class Figure(
 
     val shoulders: Vec get() = middle(left.shoulder, right.shoulder)
     val shoulderWidth: Float get() = (left.shoulder - right.shoulder).length
+
+    /** Vai trái nằm bên trái ảnh là đang quay lưng. Đứng nghiêng hẳn thì hai vai trùng nhau, không tính là quay lưng. */
+    val fromBehind: Boolean get() = right.shoulder.x - left.shoulder.x > MIN_BACK_WIDTH
     val seesLegs: Boolean get() = BodyPart.LEFT_LEG in parts && BodyPart.RIGHT_LEG in parts
 
     fun mirrored() = Figure(
@@ -129,6 +132,8 @@ private fun SideJoints.standsOnLeg(): Boolean {
         thigh.length > MIN_THIGH &&
         thigh.length > MIN_THIGH_TO_SHIN * shin.length
 }
+
+private const val MIN_BACK_WIDTH = 0.15f
 
 // Chọn bằng cách xem lại khoảng 11.000 người thấy đủ khớp trong COCO.
 private const val MAX_THIGH_LEAN = 0.61f
