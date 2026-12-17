@@ -18,6 +18,12 @@ class PhotoPeople internal constructor(
     val hasFace: Boolean get() = faces.isNotEmpty()
 }
 
+/** Áp vào ảnh có những [people] này thì có khác ảnh gốc không. Ví dụ xóa phông mà không có ai thì không. */
+fun Look.changes(people: PhotoPeople): Boolean =
+    filter == Filter.MINIATURE || filter == Filter.PLANET ||
+        portrait.light == PortraitLight.SUNSET || portrait.light == PortraitLight.MONO ||
+        (needsMask && people.hasPerson) || (portrait.touchesFace && people.hasFace)
+
 /**
  * Làm đẹp và ghép ảnh đã chụp, dùng cùng các shader với lúc ngắm nên ảnh lưu giống những gì đã thấy.
  *

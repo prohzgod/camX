@@ -443,7 +443,9 @@
     <string name="portrait_backdrop">Background</string>
     <string name="portrait_skin">Skin</string>
     <string name="portrait_makeup">Makeup</string>
-    <string name="portrait_light">Light</string>
+    <string name="portrait_light">Light style</string>
+    <string name="video_options">Recording</string>
+    <string name="portrait_kept">No person found, so only the original photo was kept.</string>
     <string name="portrait_shape">Face shape</string>
     <string name="portrait_aperture">Aperture</string>
     <string name="portrait_strength">Strength</string>

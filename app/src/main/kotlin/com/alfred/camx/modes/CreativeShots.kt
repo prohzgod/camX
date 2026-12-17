@@ -38,8 +38,7 @@ class CreativeShots(context: Context, private val studio: PhotoStudio) {
     suspend fun applyLook(photo: Uri, look: Look): Uri? {
         val image = open(photo)
         val people = studio.look(image, withFaces = look.portrait.touchesFace)
-        val useless = (look.needsMask && !people.hasPerson) && !people.hasFace
-        if (useless) return null
+        if (!look.changes(people)) return null
         return save(studio.render(image, people, look), photo)
     }
 

@@ -28,6 +28,7 @@ import com.alfred.camx.editor.BuiltInLook
 import com.alfred.camx.editor.EditorActivity
 import com.alfred.camx.editor.EditorTab
 import com.alfred.camx.editor.EditorViewModel
+import com.alfred.camx.effects.PortraitLight
 import com.alfred.camx.stamp.ShotInfo
 import com.alfred.camx.stamp.Stamp
 import com.alfred.camx.stamp.StampField
@@ -172,6 +173,25 @@ class EditorTest {
             val saved = saveAndWait(activity, viewModel)
             assertEquals(2400 to 2400, files.open(saved).let { it.width to it.height })
         }
+    }
+
+    @Test
+    fun portraitLightIsSavedAndLeavesTheOriginalAlone() {
+        val original = addPhoto()
+        val before = bytes(original)
+        edit(original) { activity, viewModel ->
+            compose.runOnUiThread {
+                viewModel.selectTab(EditorTab.PORTRAIT)
+                viewModel.edit { it.copy(portrait = it.portrait.copy(light = PortraitLight.MONO, lightAmount = 1f)) }
+            }
+            // Ảnh mẫu chỉ có hai mảng màu, nên phải báo là không thấy ai.
+            compose.waitUntil(TIMEOUT_MILLIS) { viewModel.state.value.nobody }
+            val saved = files.open(saveAndWait(activity, viewModel))
+            assertEquals(600 to 800, saved.width to saved.height)
+            val color = saved.getPixel(300, 200)
+            assertTrue(Integer.toHexString(color), maxOf(Color.red(color), Color.green(color), Color.blue(color)) - minOf(Color.red(color), Color.green(color), Color.blue(color)) < 5)
+        }
+        assertArrayEquals(before, bytes(original))
     }
 
     @Test

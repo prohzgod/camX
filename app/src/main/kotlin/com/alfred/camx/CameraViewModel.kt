@@ -704,8 +704,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun takePhoto() = shoot {
         val photo = capture()
+        val mode = _state.value.modes.mode
         val look = _state.value.modes.photoLook(_looks.value)
-        if (look.isOff) finish(photo) else process { finish(shots.applyLook(photo, look) ?: photo) }
+        if (look.isOff) return@shoot finish(photo)
+        process {
+            val edited = shots.applyLook(photo, look)
+            finish(edited ?: photo)
+            // Làm đẹp nhẹ thì bật suốt cả khi chụp cảnh, nên không có mặt cũng là chuyện thường.
+            if (edited == null && mode != CaptureMode.PHOTO) _state.update { it.copy(error = R.string.portrait_kept) }
+        }
     }
 
     /** Chụp thêm một lần cho ảnh phân thân. Người vừa chụp hiện mờ trên màn hình để lần sau đứng chỗ khác. */

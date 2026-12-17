@@ -75,6 +75,12 @@ androidComponents {
                 fileName = "pose.jpg"
             }
             test.sources.assets?.addGeneratedSourceDirectory(photo, VerifiedDownload::outputDirectory)
+            val face = tasks.register<VerifiedDownload>("downloadFace${test.name.replaceFirstChar(Char::uppercase)}") {
+                url = "https://storage.googleapis.com/mediapipe-assets/portrait.jpg?generation=1674261630039907"
+                sha256 = "a6f11efaa834706db23f275b6115058fa87fc7f14362681e6abe14e82749de3e"
+                fileName = "portrait.jpg"
+            }
+            test.sources.assets?.addGeneratedSourceDirectory(face, VerifiedDownload::outputDirectory)
         }
     }
 }

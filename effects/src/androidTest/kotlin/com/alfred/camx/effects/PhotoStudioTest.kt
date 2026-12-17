@@ -18,19 +18,26 @@ import org.junit.runner.RunWith
 class PhotoStudioTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val studio = PhotoStudio(instrumentation.targetContext)
-    private val photo: Bitmap = instrumentation.context.assets.open("pose.jpg").use { input ->
+
+    private fun asset(name: String): Bitmap = instrumentation.context.assets.open(name).use { input ->
         checkNotNull(BitmapFactory.decodeStream(input)).let { Bitmap.createScaledBitmap(it, 720, 720 * it.height / it.width, true) }
     }
+
+    /** Người đứng xa, thấy cả người. */
+    private val body by lazy { asset("pose.jpg") }
+
+    /** Người chụp cận, nhìn thẳng vào máy. */
+    private val portrait by lazy { asset("portrait.jpg") }
 
     @After
     fun close() = studio.close()
 
-    private val people by lazy { runBlocking { studio.look(photo) } }
+    private fun look(photo: Bitmap) = runBlocking { studio.look(photo) }
 
-    private fun render(look: Look): Bitmap = runBlocking { studio.render(photo, people, look) }
+    private fun render(photo: Bitmap, people: PhotoPeople, look: Look): Bitmap = runBlocking { studio.render(photo, people, look) }
 
     /** Trung bình mỗi điểm ảnh đổi bao nhiêu, tách riêng phần người và phần nền. */
-    private fun change(result: Bitmap): Pair<Float, Float> {
+    private fun change(photo: Bitmap, people: PhotoPeople, result: Bitmap): Pair<Float, Float> {
         assertEquals(photo.width to photo.height, result.width to result.height)
         val mask = checkNotNull(people.mask)
         var person = 0f
@@ -39,9 +46,7 @@ class PhotoStudioTest {
         var backCount = 0
         for (y in 0 until photo.height step 6) {
             for (x in 0 until photo.width step 6) {
-                val a = photo.getPixel(x, y)
-                val b = result.getPixel(x, y)
-                val apart = (abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b))) / 3f
+                val apart = apart(photo.getPixel(x, y), result.getPixel(x, y))
                 val at = mask.at((x + 0.5f) / photo.width, (y + 0.5f) / photo.height)
                 if (at > 0.97f) { person += apart; personCount++ }
                 if (at < 0.03f) { back += apart; backCount++ }
@@ -50,16 +55,22 @@ class PhotoStudioTest {
         return (person / personCount to back / backCount).also { Log.i("CamXStudio", "person ${it.first}, back ${it.second}") }
     }
 
+    private fun apart(a: Int, b: Int) =
+        (abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b))) / 3f
+
     @Test
     fun findsPersonAndFace() {
-        assertTrue(people.hasPerson)
-        assertTrue(people.hasFace)
+        assertTrue(look(body).hasPerson)
+        val people = look(portrait)
+        assertTrue("person", people.hasPerson)
+        assertTrue("face", people.hasFace)
     }
 
     @Test
     fun blursOnlyTheBackdrop() {
+        val people = look(body)
         for (backdrop in listOf(Backdrop.SOFT, Backdrop.DISC, Backdrop.SWIRL)) {
-            val (person, back) = change(render(Look(PortraitLook(backdrop, blur = 1f))))
+            val (person, back) = change(body, people, render(body, people, Look(PortraitLook(backdrop, blur = 1f))))
             assertTrue("$backdrop: người đổi $person", person < 3f)
             assertTrue("$backdrop: nền chỉ đổi $back", back > person + 1f)
         }
@@ -67,49 +78,76 @@ class PhotoStudioTest {
 
     @Test
     fun replacesTheBackdrop() {
-        val (person, back) = change(render(Look(PortraitLook(Backdrop.WALL, wall = 0xB4564A))))
+        val people = look(body)
+        val (person, back) = change(body, people, render(body, people, Look(PortraitLook(Backdrop.WALL, wall = 0xB4564A))))
         assertTrue("người đổi $person", person < 3f)
         assertTrue("nền đổi $back", back > 20f)
     }
 
     @Test
     fun paintsTheFaceAndNothingElse() {
-        val (_, back) = change(render(Look(PortraitLook(makeup = MakeupStyle.CLASSIC.makeup, skin = Skin(1f, 1f, 1f, 1f)))))
-        assertTrue("nền đổi $back", back < 1.5f)
+        val people = look(portrait)
+        val full = PortraitLook(makeup = MakeupStyle.CLASSIC.makeup, skin = Skin(1f, 1f, 1f, 1f))
+        val (person, back) = change(portrait, people, render(portrait, people, Look(full)))
+        assertTrue("nền đổi $back, người đổi $person", back < 1.5f && person > back)
 
         // Môi phải đỏ lên so với ảnh gốc.
         val mesh = people.faces.first().mesh
-        val red = render(Look(PortraitLook(makeup = Makeup(lips = Tint(0xFF0000, 1f)))))
-        val x = ((mesh.x(0) + mesh.x(13)) / 2 * photo.width).toInt()
-        val y = ((mesh.y(0) + mesh.y(13)) / 2 * photo.height).toInt()
+        val red = render(portrait, people, Look(PortraitLook(makeup = Makeup(lips = Tint(0xFF0000, 1f)))))
+        val x = ((mesh.x(17) + mesh.x(14)) / 2 * portrait.width).toInt()
+        val y = ((mesh.y(17) + mesh.y(14)) / 2 * portrait.height).toInt()
         fun redness(bitmap: Bitmap) = bitmap.getPixel(x, y).let { Color.red(it) - (Color.green(it) + Color.blue(it)) / 2 }
-        assertTrue("${redness(photo)} -> ${redness(red)}", redness(red) > redness(photo) + 15)
+        assertTrue("${redness(portrait)} -> ${redness(red)}", redness(red) > redness(portrait) + 15)
+    }
+
+    @Test
+    fun smoothsSkinWithoutBlurringTheEyes() {
+        val people = look(portrait)
+        val result = render(portrait, people, Look(PortraitLook(skin = Skin(smooth = 1f))))
+        val mesh = people.faces.first().mesh
+
+        /** Độ gồ ghề quanh một điểm trên mặt. */
+        fun roughness(bitmap: Bitmap, point: Int): Float {
+            val x = (mesh.x(point) * bitmap.width).toInt()
+            val y = (mesh.y(point) * bitmap.height).toInt()
+            return (-8..7).sumOf { i -> (-8..7).sumOf { j -> apart(bitmap.getPixel(x + i, y + j), bitmap.getPixel(x + i + 1, y + j)).toDouble() } }.toFloat()
+        }
+        val cheek = roughness(result, 50) / roughness(portrait, 50)
+        // 468 là giữa tròng mắt trái trong ảnh.
+        val eye = roughness(result, 468) / roughness(portrait, 468)
+        assertTrue("má còn $cheek, mắt còn $eye", cheek < 0.85f && eye > 0.93f)
     }
 
     @Test
     fun everyLookRenders() {
+        val people = look(portrait)
         val looks = PortraitLight.entries.map { Look(PortraitLook(light = it, lightAmount = 1f)) } +
             Filter.entries.map { Look(filter = it) } +
             Look(PortraitLook(shape = FaceShape(1f, 1f))) +
             Look(PortraitLook(Backdrop.DISC, skin = Skin(0.5f), shape = FaceShape(0.5f, 0.5f)), Filter.KEEP_PERSON_COLOR)
         for (look in looks) {
-            val result = render(look)
-            if (look.isOff) assertEquals(photo, result) else assertTrue("$look", change(result).toList().sum() > 0.05f)
+            val result = render(portrait, people, look)
+            if (look.isOff) {
+                assertEquals(portrait, result)
+            } else {
+                assertTrue("$look", change(portrait, people, result).toList().sum() > 0.05f)
+            }
         }
     }
 
     @Test
     fun joinsSeveralShots() {
+        val people = look(body)
         val mirrored = Bitmap.createBitmap(
-            photo, 0, 0, photo.width, photo.height, android.graphics.Matrix().apply { setScale(-1f, 1f) }, true,
+            body, 0, 0, body.width, body.height, android.graphics.Matrix().apply { setScale(-1f, 1f) }, true,
         )
         runBlocking {
-            val clones = studio.clones(listOf({ photo }, { mirrored }))
-            assertEquals(photo.width, clones.width)
-            val trail = studio.trail(listOf(mirrored, photo))
-            assertTrue("người ở khung cuối phải rõ nét", change(trail).first < 3f)
-            val double = studio.doubleExposure(photo, checkNotNull(people.mask), mirrored)
-            assertTrue("nền phải là giấy trắng", change(double).second > 10f)
+            val clones = studio.clones(listOf({ body }, { mirrored }))
+            assertEquals(body.width, clones.width)
+            val trail = studio.trail(listOf(mirrored, body))
+            assertTrue("người ở khung cuối phải rõ nét", change(body, people, trail).first < 3f)
+            val double = studio.doubleExposure(body, checkNotNull(people.mask), mirrored)
+            assertTrue("nền phải là giấy trắng", change(body, people, double).second > 10f)
         }
     }
 }

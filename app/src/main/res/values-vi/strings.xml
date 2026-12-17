@@ -442,7 +442,9 @@
     <string name="portrait_backdrop">Phông</string>
     <string name="portrait_skin">Da</string>
     <string name="portrait_makeup">Trang điểm</string>
-    <string name="portrait_light">Ánh sáng</string>
+    <string name="portrait_light">Kiểu sáng</string>
+    <string name="video_options">Cách quay</string>
+    <string name="portrait_kept">Không thấy người nên chỉ giữ ảnh gốc.</string>
     <string name="portrait_shape">Dáng mặt</string>
     <string name="portrait_aperture">Khẩu độ</string>
     <string name="portrait_strength">Độ mạnh</string>

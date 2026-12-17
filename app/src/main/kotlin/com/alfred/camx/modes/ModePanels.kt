@@ -122,7 +122,7 @@ private fun VideoPanel(viewModel: CameraViewModel, state: CameraUiState, look: P
         onChange = { next -> viewModel.changeLooks { it.copy(video = next) } },
         onDone = viewModel::saveLooks,
         modifier = modifier,
-        leadingTab = stringResource(R.string.mode_video),
+        leadingTab = stringResource(R.string.video_options),
         leadingContent = { VideoChoices(viewModel, state) },
     )
 }
