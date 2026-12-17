@@ -113,6 +113,12 @@ class ModesTest {
             Thread.sleep(2500)
             keep(shot(), "a${mode.ordinal}$mode", 360)
         }
+        for (tab in listOf(R.string.portrait_skin, R.string.portrait_makeup, R.string.portrait_light, R.string.portrait_shape)) {
+            compose.onNode(hasText(compose.activity.getString(tab)) and isSelectable()).performClick()
+            if (tab == R.string.portrait_makeup) compose.onNode(hasText("Son") and isSelectable()).performClick()
+            compose.waitForIdle(); Thread.sleep(600)
+            keep(shot(), "d${compose.activity.resources.getResourceEntryName(tab)}", 360)
+        }
         for (creative in Creative.entries) {
             switch { it.copy(mode = CaptureMode.CREATIVE, creative = creative) }
             Thread.sleep(1500)
