@@ -445,7 +445,9 @@ private fun framesFor(
             CompositionKind.GOLDEN_TRIANGLES -> if (diagonal != null) 0.4f else -0.1f
             else -> 0f
         }
-        Composition.Framed(kind, strength, subject, horizon, (0.8f - distance / 0.25f + bonus).coerceIn(0f, 1f))
+        // Còn xa mọi điểm mạnh thì lưới nào cũng như nhau, lấy một phần ba vì ai cũng quen.
+        val fits = kind == CompositionKind.THIRDS || distance < 0.12f
+        Composition.Framed(kind, strength, subject, horizon, if (fits) (0.8f - distance / 0.25f + bonus).coerceIn(0f, 1f) else 0f)
     }
 }
 

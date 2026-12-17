@@ -126,7 +126,7 @@ So với người thật đứng đúng dáng, trên 24 cặp ảnh cùng ngư�
 
 ## Nhận diện bố cục cảnh
 
-App tìm bố cục của cảnh rồi chỉ cách ngắm. Có người trong khung thì app xóa họ khỏi ảnh trước khi tìm đường nét, rồi chỉ chỗ họ nên đứng: điểm tụ của đường dẫn, vạch tỉ lệ vàng, hoặc tâm xoắn ốc. Viền dáng được đặt ngay ở chỗ đó. Không dùng thêm model: khung hình thu nhỏ còn cạnh dài 320 pixel, rồi tìm bằng hình học, khoảng ba lần mỗi giây. Mã nằm ở `guidance/.../scene`.
+App tìm bố cục của cảnh rồi chỉ cách ngắm. Có người trong khung thì app xóa họ khỏi ảnh trước khi tìm đường nét, rồi chỉ chỗ họ nên đứng: điểm tụ của đường dẫn, đáy chữ V, hoặc một điểm mạnh của lưới. Viền dáng được đặt ngay ở chỗ đó. Không dùng thêm model: khung hình thu nhỏ còn cạnh dài 320 pixel, rồi tìm bằng hình học, khoảng ba lần mỗi giây. Mã nằm ở `guidance/.../scene`.
 
 | Bố cục | Máy nhận ra bằng cách nào | Gợi ý |
 | --- | --- | --- |
@@ -134,7 +134,14 @@ App tìm bố cục của cảnh rồi chỉ cách ngắm. Có người trong kh
 | Song song | Phần lớn các đường cùng một hướng và trải rộng | Đứng thẳng trước mặt tường cho đường hết xiên |
 | Phản chiếu | Nửa dưới khớp với nửa trên lật ngược, ở cả gần và xa mép nước | Đưa mép nước vào giữa hoặc vào đường tỉ lệ vàng |
 | Đối xứng | Nửa trái khớp với nửa phải lật ngược. Chỉ tìm khi không có người, vì người mẫu thường che mất trục giữa | Đưa trục vào chính giữa |
-| Tỉ lệ vàng | Một chủ thể nổi hẳn, hoặc một đường chân trời | Đưa chủ thể vào mắt đường xoắn ốc, chân trời vào đường 0,382 hoặc 0,618 |
+| Đường chéo | Một nét dài gần song song với đường chéo của ảnh, hoặc mép của một mảng lớn như bờ biển | Chụp luôn. Có người thì cho mặt nằm trên đường chéo |
+| Chữ V | Mép dưới của bầu trời gãy thành hai sườn dốc, hoặc hai mảng lớn đổ về một đáy | Đưa đáy vào giữa hoặc vào đường tỉ lệ vàng |
+| Tỏa tia | Các đường chạy về một điểm từ ít nhất 10 trong 12 phía | Như đường dẫn |
+| Chữ thập, chữ L | Một nét đứng gặp đường chân trời, ở giữa thân hoặc ở chân. Có người thì người là nét đứng | Chữ thập: đứng giữa. Chữ L: đứng hẳn về một bên |
+| Khối trọng tâm | Một khối nổi bật, gọn, chung quanh trống; hoặc người nhỏ giữa nền thoáng | Đưa khối vào giữa hoặc vào đường tỉ lệ vàng |
+| Một phần ba, lưới vàng, tam giác vàng, xoắn ốc vàng | Có người, có chủ thể nhỏ nổi hẳn, hoặc có đường chân trời (hai kiểu đầu) | Đưa mặt hoặc chủ thể vào điểm mạnh gần nhất |
+
+Bốn kiểu lưới cảnh nào cũng dùng được, nên luôn xếp sau các kiểu có thật trong cảnh. Khi một kiểu khác hợp hơn hẳn trong 1,2 giây thì app tự đổi, trừ khi người dùng đã tự chọn.
 
 Thuật toán được chỉnh trên khoảng 190 ảnh, gồm ảnh kiến trúc, hành lang, phong cảnh, biển và ảnh phản chiếu dựng thêm. Các ảnh đó không nằm trong repo. Chỗ còn yếu: mặt nước gợn mạnh, đường dẫn cong như lối mòn hay bờ biển, và tường sọc có người đứng trước.
 
