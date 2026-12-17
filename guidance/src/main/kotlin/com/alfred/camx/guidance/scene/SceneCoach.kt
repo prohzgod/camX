@@ -33,14 +33,19 @@ class SceneAdvice(
 
 /** Chọn một bố cục để dẫn người chụp, và giữ cho nó không nhảy qua lại giữa các khung hình. */
 class SceneCoach {
-    private class Sighting(var composition: Composition, val firstNanos: Long) {
+    private class Sighting(var composition: Composition, firstNanos: Long) {
         var lastNanos = firstNanos
         var count = 1
+        var score = composition.score
     }
 
     private val sightings = mutableMapOf<CompositionKind, Sighting>()
     private var shown: CompositionKind? = null
     private var chosen: CompositionKind? = null
+
+    /** Kiểu đang tỏ ra hợp hơn hẳn kiểu đang hiện, và từ lúc nào. */
+    private var better: CompositionKind? = null
+    private var betterSinceNanos = 0L
     private var target: SceneTarget? = null
     private var aligned = false
 
@@ -56,14 +61,18 @@ class SceneCoach {
         if (kind in sightings) show(kind)
     }
 
-    /** @param found kết quả của [findCompositions], rõ nhất đứng đầu. */
-    fun update(found: List<Composition>, nowNanos: Long): SceneAdvice? {
+    /**
+     * @param found kết quả của [findCompositions].
+     * @param aspectRatio chiều rộng chia chiều cao của ảnh.
+     */
+    fun update(found: List<Composition>, nowNanos: Long, aspectRatio: Float = 3f / 4f): SceneAdvice? {
         for (composition in found) {
             val known = sightings[composition.kind]
             if (known == null) {
                 sightings[composition.kind] = Sighting(composition, nowNanos)
             } else {
                 known.composition = composition.smoothedFrom(known.composition)
+                known.score += (composition.score - known.score) * SMOOTHING
                 known.lastNanos = nowNanos
                 known.count++
             }
@@ -73,17 +82,33 @@ class SceneCoach {
         if (shown !in sightings) show(null)
 
         val settled = sightings.filterValues { it.count >= MIN_SIGHTINGS }.keys
-        if (shown == null) show(chosen?.takeIf { it in settled } ?: found.map { it.kind }.firstOrNull { it in settled })
+        val best = settled.maxByOrNull { sightings.getValue(it).score }
+        if (shown == null) show(chosen?.takeIf { it in settled } ?: best)
+        if (chosen == null && best != null) preferIfBetter(best, nowNanos)
         val kind = shown ?: return null
         val composition = sightings.getValue(kind).composition
-        val goal = targetOf(composition, target).also { target = it }
+        val goal = targetOf(composition, target, aspectRatio).also { target = it }
         val error = errorOf(composition, goal)
         // Hai ngưỡng khác nhau, để tay rung nhẹ không làm câu nhắc bật tắt.
         aligned = error.size <= if (aligned) LEAVE else ENTER
         return SceneAdvice(composition, goal, if (aligned) null else error.action, CompositionKind.entries.filter { it in settled })
     }
 
+    /** Lưới lúc nào cũng dùng được, nên nếu không chủ động đổi thì nó sẽ chiếm chỗ của mọi kiểu tới sau. */
+    private fun preferIfBetter(best: CompositionKind, nowNanos: Long) {
+        val current = shown ?: return
+        if (sightings.getValue(best).score < sightings.getValue(current).score + WORTH_SWITCHING) {
+            better = null
+        } else if (better != best) {
+            better = best
+            betterSinceNanos = nowNanos
+        } else if (nowNanos - betterSinceNanos >= SWITCH_AFTER_NANOS) {
+            show(best)
+        }
+    }
+
     private fun show(kind: CompositionKind?) {
+        better = null
         if (kind == shown) return
         shown = kind
         target = null
@@ -94,6 +119,10 @@ class SceneCoach {
         /** Thấy ngần này lần mới tin. Phân tích khoảng ba lần mỗi giây, nên là gần một giây. */
         const val MIN_SIGHTINGS = 3
         const val FORGET_NANOS = 1_500_000_000L
+
+        /** Phải hơn hẳn và hơn liên tục một lúc thì mới đổi, để gợi ý không nhảy qua nhảy lại. */
+        const val WORTH_SWITCHING = 0.15f
+        const val SWITCH_AFTER_NANOS = 1_200_000_000L
         const val ENTER = 0.035f
         const val LEAVE = 0.06f
     }
@@ -133,11 +162,15 @@ val Composition.anchor: Vec
         is Composition.ParallelLines -> Vec(0.5f, 0.5f)
         is Composition.Reflection -> Vec(0.5f, axis)
         is Composition.Symmetry -> Vec(axis, 0.5f)
-        is Composition.GoldenRatio -> subject ?: Vec(0.5f, checkNotNull(horizon))
+        is Composition.Diagonal -> line.thirdPoint()
+        is Composition.VShape -> apex
+        is Composition.Upright -> joint
+        is Composition.FocalMass -> center
+        is Composition.Framed -> subject ?: Vec(0.5f, checkNotNull(horizon))
     }
 
 /** Chỗ đẹp gần nhất. Đang nhắm chỗ nào thì giữ chỗ đó, trừ khi chỗ khác gần hơn hẳn. */
-private fun targetOf(composition: Composition, previous: SceneTarget?): SceneTarget {
+private fun targetOf(composition: Composition, previous: SceneTarget?, aspectRatio: Float): SceneTarget {
     val at = composition.anchor
     return when (composition) {
         is Composition.LeadingLines ->
@@ -146,10 +179,24 @@ private fun targetOf(composition: Composition, previous: SceneTarget?): SceneTar
         is Composition.ParallelLines -> SceneTarget(null, null)
         is Composition.Reflection -> SceneTarget(null, nearest(at.y, previous?.y, GOLDEN_LINES + 0.5f))
         is Composition.Symmetry -> SceneTarget(0.5f, null)
-        is Composition.GoldenRatio -> if (composition.subject != null) {
-            SceneTarget(nearest(at.x, previous?.x, SPIRAL_EYES), nearest(at.y, previous?.y, SPIRAL_EYES))
+        // Đường chéo nằm đâu cũng được, miễn là không lệch hẳn về một góc.
+        is Composition.Diagonal -> SceneTarget(null, null)
+        is Composition.VShape -> SceneTarget(nearest(at.x, previous?.x, GOLDEN_LINES + 0.5f), null)
+        is Composition.Upright -> if (composition.cross) {
+            SceneTarget(nearest(at.x, previous?.x, GOLDEN_LINES + 0.5f), null)
         } else {
-            SceneTarget(null, nearest(at.y, previous?.y, GOLDEN_LINES))
+            SceneTarget(nearest(at.x, previous?.x, SIDES), null)
+        }
+        is Composition.FocalMass -> {
+            val spots = GOLDEN_LINES + 0.5f
+            SceneTarget(nearest(at.x, previous?.x, spots), nearest(at.y, previous?.y, spots))
+        }
+        is Composition.Framed -> {
+            val spots = composition.kind.strongSpots(aspectRatio)
+            SceneTarget(
+                x = if (composition.subject == null) null else nearest(at.x, previous?.x, spots),
+                y = nearest(at.y, previous?.y, spots),
+            )
         }
     }
 }
@@ -162,25 +209,50 @@ private const val STICK = 0.08f
 /** Đường chia cạnh ảnh theo tỉ lệ vàng. */
 private val GOLDEN_LINES = listOf(0.382f, 0.618f)
 
-/** Mắt của đường xoắn ốc vàng, xem [goldenSpiral]. */
-private val SPIRAL_EYES = listOf(0.2764f, 0.7236f)
+/** Nét đứng của chữ L nằm gần một bên, chừa khoảng trống cho bên kia. */
+internal val SIDES = listOf(0.25f, 0.75f)
+
+/** Chỗ đường chéo đi qua độ cao một phần ba của ảnh, nơi hợp để đặt một gương mặt. */
+internal fun Line.thirdPoint(): Vec {
+    val down = to.y - from.y
+    val along = if (abs(down) < 0.01f) 0.5f else (1 / 3f - from.y) / down
+    return Vec((from.x + (to.x - from.x) * along).coerceIn(0.25f, 0.75f), 1 / 3f)
+}
 
 private fun Composition.smoothedFrom(before: Composition): Composition {
     fun mix(new: Float, old: Float) = if (abs(new - old) > JUMP) new else old + (new - old) * SMOOTHING
     fun mix(new: Vec, old: Vec) = Vec(mix(new.x, old.x), mix(new.y, old.y))
     return when (this) {
         is Composition.LeadingLines ->
-            Composition.LeadingLines(strength, mix(vanishing, (before as Composition.LeadingLines).vanishing), lines)
+            Composition.LeadingLines(strength, mix(vanishing, (before as Composition.LeadingLines).vanishing), lines, radial)
         is Composition.ParallelLines ->
             Composition.ParallelLines(strength, mix(angle, (before as Composition.ParallelLines).angle), lines)
         is Composition.Reflection -> Composition.Reflection(strength, mix(axis, (before as Composition.Reflection).axis))
         is Composition.Symmetry -> Composition.Symmetry(strength, mix(axis, (before as Composition.Symmetry).axis))
-        is Composition.GoldenRatio -> {
-            val old = before as Composition.GoldenRatio
-            Composition.GoldenRatio(
+        is Composition.Diagonal -> {
+            val old = (before as Composition.Diagonal).line
+            Composition.Diagonal(strength, Line(mix(line.from, old.from), mix(line.to, old.to)))
+        }
+        is Composition.VShape -> {
+            val old = before as Composition.VShape
+            Composition.VShape(strength, mix(apex, old.apex), mix(left, old.left), mix(right, old.right))
+        }
+        is Composition.Upright -> {
+            val old = before as Composition.Upright
+            Composition.Upright(strength, mix(joint, old.joint), mix(top, old.top), cross)
+        }
+        is Composition.FocalMass -> {
+            val old = before as Composition.FocalMass
+            Composition.FocalMass(strength, mix(center, old.center), mix(radius, old.radius))
+        }
+        is Composition.Framed -> {
+            val old = before as Composition.Framed
+            Composition.Framed(
+                kind = kind,
                 strength = strength,
                 subject = subject?.let { new -> old.subject?.let { mix(new, it) } ?: new },
                 horizon = horizon?.let { new -> old.horizon?.let { mix(new, it) } ?: new },
+                fit = fit,
             )
         }
     }

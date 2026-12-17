@@ -112,11 +112,14 @@ private fun GuidanceMessage(
         matched -> stringResource(R.string.pose_matched)
         stage == null && scene != null -> scene?.advice?.let { sceneAdviceText(it) }.orEmpty()
         state.autoShutter -> stringResource(R.string.auto_shutter_waiting)
+        guidance == Guidance.Good && stage?.ready == true -> stage?.let { readyText(it.kind) }.orEmpty()
         guidance == Guidance.Good -> stringResource(R.string.guide_good)
         else -> return
     }
     val framed = when {
-        choice.picked != null -> matched && place == null
+        // Câu đang nhắc người mẫu dịch chỗ thì không được có màu xanh của lời khen.
+        place != null -> false
+        choice.picked != null -> matched
         stage == null && scene != null -> scene?.advice?.aligned == true
         else -> guidance == Guidance.Good && !state.autoShutter
     }

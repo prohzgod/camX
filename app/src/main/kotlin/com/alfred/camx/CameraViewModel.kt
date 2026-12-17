@@ -371,7 +371,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val found = withContext(Dispatchers.Default) { findCompositions(frame.image, inScene) }
         if (!analyzer.sceneWanted || !wantsCompositions(_state.value)) return
         _sceneMillis.value = (System.nanoTime() - started) / 1e6f
-        _scene.value = sceneCoach.update(found, System.nanoTime())?.let { SceneView(it, frame.photoToPreviewDegrees, aspect) }
+        _scene.value = sceneCoach.update(found, System.nanoTime(), aspect)?.let { SceneView(it, frame.photoToPreviewDegrees, aspect) }
     }
 
     private suspend fun traceBody(frame: SceneFrame, seen: SeenFigure?) {
@@ -390,6 +390,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 StandingAt(
                     head = (seen.origin.x + seen.figure.skull.x * seen.torso) / aspectRatio,
                     hips = seen.origin.x / aspectRatio,
+                    headY = seen.origin.y + seen.figure.skull.y * seen.torso,
+                    // Không thấy chân thì coi như chân đã chạm mép dưới.
+                    feetY = if (seen.figure.seesLegs) {
+                        seen.origin.y + maxOf(seen.figure.left.ankle.y, seen.figure.right.ankle.y) * seen.torso
+                    } else {
+                        1f
+                    },
                 )
             }
         } else if (now - personSeenNanos > ALONE_AFTER_NANOS) {
@@ -407,7 +414,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             val scale = (seen?.torso ?: DEFAULT_TORSO) / aspectRatio
             shape.fit(picked.figure).reach().let { it.start * scale..it.endInclusive * scale }
         }
-        _stage.value = stageCoach.update(composition, standing, room)
+        _stage.value = stageCoach.update(composition, standing, room, aspectRatio)
     }
 
     fun setFavorite(id: String, favorite: Boolean) {

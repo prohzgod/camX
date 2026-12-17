@@ -105,7 +105,16 @@
     <string name="scene_parallel_lines">Song song</string>
     <string name="scene_reflection">Phản chiếu</string>
     <string name="scene_symmetry">Đối xứng</string>
-    <string name="scene_golden_ratio">Tỉ lệ vàng</string>
+    <string name="scene_radial">Tỏa tia</string>
+    <string name="scene_diagonal">Đường chéo</string>
+    <string name="scene_v_shape">Chữ V</string>
+    <string name="scene_cross">Chữ thập</string>
+    <string name="scene_l_shape">Chữ L</string>
+    <string name="scene_focal_mass">Khối trọng tâm</string>
+    <string name="scene_thirds">Một phần ba</string>
+    <string name="scene_golden_grid">Lưới vàng</string>
+    <string name="scene_golden_triangles">Tam giác vàng</string>
+    <string name="scene_golden_spiral">Xoắn ốc vàng</string>
     <!-- %1$s là scene_goal_dot hoặc scene_goal_line. -->
     <string name="scene_pan_left">Xoay máy sang trái, %1$s</string>
     <string name="scene_pan_right">Xoay máy sang phải, %1$s</string>
@@ -118,7 +127,13 @@
     <string name="scene_parallel_lines_ready">Các đường đã ngay ngắn, chụp được rồi</string>
     <string name="scene_reflection_ready">Đúng chỗ rồi. Hạ máy sát mặt nước thì bóng càng rõ.</string>
     <string name="scene_symmetry_ready">Hai bên đã cân, chụp được rồi</string>
-    <string name="scene_golden_ratio_ready">Đúng điểm vàng, chụp được rồi</string>
+    <string name="scene_radial_ready">Tâm tia đã đúng chỗ, chụp được rồi</string>
+    <string name="scene_diagonal_ready">Đường chéo chạy ngang ảnh, chụp được rồi</string>
+    <string name="scene_v_shape_ready">Chữ V đã đúng chỗ, chụp được rồi</string>
+    <string name="scene_cross_ready">Hai nét đã cân, chụp được rồi</string>
+    <string name="scene_l_shape_ready">Một bên có điểm tựa, một bên thoáng, chụp được rồi</string>
+    <string name="scene_focal_mass_ready">Khối chính đã đúng chỗ, chụp được rồi</string>
+    <string name="scene_strong_point_ready">Đúng điểm mạnh, chụp được rồi</string>
     <!-- Trái phải theo ảnh. %1$s là một trong bốn chỗ bên dưới. -->
     <string name="stage_move_left">Người mẫu dịch sang trái ảnh, %1$s</string>
     <string name="stage_move_right">Người mẫu dịch sang phải ảnh, %1$s</string>
@@ -126,6 +141,13 @@
     <string name="stage_center_line">tới trục giữa</string>
     <string name="stage_golden_line">tới vạch tỉ lệ vàng</string>
     <string name="stage_spiral_eye">cho mặt vào tâm xoắn ốc</string>
+    <string name="stage_strong_point">cho mặt vào vòng tròn</string>
+    <string name="stage_radial_center">vào tâm tia</string>
+    <string name="stage_diagonal">cho mặt nằm trên đường chéo</string>
+    <string name="stage_v_bottom">tới đáy chữ V</string>
+    <string name="stage_one_side">chừa trống bên còn lại</string>
+    <string name="stage_tilt_up">Ngẩng máy lên cho mặt xuống đúng điểm</string>
+    <string name="stage_tilt_down">Chúc máy xuống cho mặt lên đúng điểm</string>
     <string name="auto_shutter_waiting">Sẽ tự chụp khi bố cục ổn</string>
     <string name="auto_shutter_counting">Đẹp rồi, giữ nguyên dáng</string>
     <string name="one_decimal">%1$.1f</string>

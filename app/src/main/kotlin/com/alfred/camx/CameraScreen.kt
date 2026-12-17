@@ -213,6 +213,7 @@ private fun Viewfinder(
         }
         SceneChoice(
             viewModel = viewModel,
+            quarterTurn = state.quarterTurn,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 8.dp, end = 80.dp, bottom = if (zoomInside) 66.dp else 8.dp),
@@ -234,9 +235,9 @@ private fun Scenery(viewModel: CameraViewModel, modifier: Modifier) {
 }
 
 @Composable
-private fun SceneChoice(viewModel: CameraViewModel, modifier: Modifier) {
+private fun SceneChoice(viewModel: CameraViewModel, quarterTurn: Int, modifier: Modifier) {
     val scene by viewModel.scene.collectAsStateWithLifecycle()
-    scene?.let { SceneKinds(it.advice, viewModel::chooseComposition, modifier) }
+    scene?.let { SceneKinds(it.advice, quarterTurn, viewModel::chooseComposition, modifier) }
 }
 
 /** Viền của dáng đã chọn, và rung nhẹ một cái khi người mẫu vừa khớp dáng. */

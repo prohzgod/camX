@@ -106,7 +106,16 @@
     <string name="scene_parallel_lines">Parallel lines</string>
     <string name="scene_reflection">Reflection</string>
     <string name="scene_symmetry">Symmetry</string>
-    <string name="scene_golden_ratio">Golden ratio</string>
+    <string name="scene_radial">Radial</string>
+    <string name="scene_diagonal">Diagonal</string>
+    <string name="scene_v_shape">V shape</string>
+    <string name="scene_cross">Cross</string>
+    <string name="scene_l_shape">L shape</string>
+    <string name="scene_focal_mass">Focal mass</string>
+    <string name="scene_thirds">Rule of thirds</string>
+    <string name="scene_golden_grid">Golden section</string>
+    <string name="scene_golden_triangles">Golden triangles</string>
+    <string name="scene_golden_spiral">Golden spiral</string>
     <!-- %1$s is scene_goal_dot or scene_goal_line. -->
     <string name="scene_pan_left">Turn the camera left %1$s</string>
     <string name="scene_pan_right">Turn the camera right %1$s</string>
@@ -119,7 +128,13 @@
     <string name="scene_parallel_lines_ready">The lines are straight, take the shot</string>
     <string name="scene_reflection_ready">Lined up. Get close to the water for a clearer reflection.</string>
     <string name="scene_symmetry_ready">Both sides are balanced, take the shot</string>
-    <string name="scene_golden_ratio_ready">Right on the golden point, take the shot</string>
+    <string name="scene_radial_ready">The center is in place, take the shot</string>
+    <string name="scene_diagonal_ready">The diagonal crosses the frame, take the shot</string>
+    <string name="scene_v_shape_ready">The V is in place, take the shot</string>
+    <string name="scene_cross_ready">The two strokes are balanced, take the shot</string>
+    <string name="scene_l_shape_ready">One side anchored, one side open, take the shot</string>
+    <string name="scene_focal_mass_ready">The main mass is in place, take the shot</string>
+    <string name="scene_strong_point_ready">Right on the strong point, take the shot</string>
     <!-- Left and right as seen in the photo. %1$s is one of the four places below. -->
     <string name="stage_move_left">Move the model left in the photo %1$s</string>
     <string name="stage_move_right">Move the model right in the photo %1$s</string>
@@ -127,6 +142,13 @@
     <string name="stage_center_line">to the center line</string>
     <string name="stage_golden_line">to the golden line</string>
     <string name="stage_spiral_eye">so the face sits in the spiral\'s eye</string>
+    <string name="stage_strong_point">so the face sits in the circle</string>
+    <string name="stage_radial_center">to the center of the rays</string>
+    <string name="stage_diagonal">so the face sits on the diagonal</string>
+    <string name="stage_v_bottom">to the bottom of the V</string>
+    <string name="stage_one_side">and leave the other side open</string>
+    <string name="stage_tilt_up">Tilt the camera up to bring the face down to the point</string>
+    <string name="stage_tilt_down">Tilt the camera down to bring the face up to the point</string>
     <string name="auto_shutter_waiting">Shoots when framing looks good</string>
     <string name="auto_shutter_counting">Looks good, hold that pose</string>
     <string name="one_decimal">%1$.1f</string>

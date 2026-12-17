@@ -2,8 +2,26 @@ package com.alfred.camx.guidance.scene
 
 import com.alfred.camx.guidance.Vec
 
-/** Kiểu bố cục của một cảnh. */
-enum class CompositionKind { LEADING_LINES, PARALLEL_LINES, REFLECTION, SYMMETRY, GOLDEN_RATIO }
+/**
+ * Kiểu bố cục của một cảnh. Các kiểu từ [LEADING_LINES] tới [FOCAL_MASS] phải có sẵn trong cảnh, còn bốn kiểu cuối là
+ * lưới để đặt chủ thể vào, cảnh nào có chủ thể cũng dùng được.
+ */
+enum class CompositionKind {
+    LEADING_LINES,
+    RADIAL,
+    DIAGONAL,
+    V_SHAPE,
+    PARALLEL_LINES,
+    REFLECTION,
+    SYMMETRY,
+    CROSS,
+    L_SHAPE,
+    FOCAL_MASS,
+    THIRDS,
+    GOLDEN_GRID,
+    GOLDEN_TRIANGLES,
+    GOLDEN_SPIRAL,
+}
 
 /** Đoạn thẳng trong ảnh, tọa độ 0..1 theo từng chiều. */
 data class Line(val from: Vec, val to: Vec)
@@ -17,9 +35,24 @@ sealed interface Composition {
     val kind: CompositionKind
     val strength: Float
 
-    /** Các đường cùng chạy về [vanishing]. */
-    class LeadingLines(override val strength: Float, val vanishing: Vec, val lines: List<Line>) : Composition {
-        override val kind get() = CompositionKind.LEADING_LINES
+    /** Các đường cùng chạy về [vanishing]. @param radial tỏa ra đủ mọi phía như nan hoa. */
+    class LeadingLines(
+        override val strength: Float,
+        val vanishing: Vec,
+        val lines: List<Line>,
+        val radial: Boolean = false,
+    ) : Composition {
+        override val kind get() = if (radial) CompositionKind.RADIAL else CompositionKind.LEADING_LINES
+    }
+
+    /** Một đường chéo lớn cắt ngang ảnh. @param line từ đầu trên tới đầu dưới. */
+    class Diagonal(override val strength: Float, val line: Line) : Composition {
+        override val kind get() = CompositionKind.DIAGONAL
+    }
+
+    /** Hai sườn dốc gặp nhau ở [apex] phía dưới, như khe núi. @param left đầu trên của sườn trái. */
+    class VShape(override val strength: Float, val apex: Vec, val left: Vec, val right: Vec) : Composition {
+        override val kind get() = CompositionKind.V_SHAPE
     }
 
     /** @param angle góc chung của các đường so với phương ngang trong ảnh, radian, dương là dốc xuống bên phải. */
@@ -37,8 +70,31 @@ sealed interface Composition {
         override val kind get() = CompositionKind.SYMMETRY
     }
 
-    /** Một chủ thể nổi hẳn lên, hoặc chỉ có đường chân trời. Ít nhất một trong hai khác null. */
-    class GoldenRatio(override val strength: Float, val subject: Vec?, val horizon: Float?) : Composition {
-        override val kind get() = CompositionKind.GOLDEN_RATIO
+    /**
+     * Một nét đứng gặp một nét ngang ở [joint]. Cắt nhau giữa chừng là chữ thập, gặp nhau ở chân là chữ L.
+     * Có người trong khung thì người chính là nét đứng.
+     *
+     * @param top đầu trên của nét đứng.
+     */
+    class Upright(override val strength: Float, val joint: Vec, val top: Float, val cross: Boolean) : Composition {
+        override val kind get() = if (cross) CompositionKind.CROSS else CompositionKind.L_SHAPE
     }
+
+    /** Một khối nổi bật giữa khoảng trống. @param radius theo chiều cao của ảnh. */
+    class FocalMass(override val strength: Float, val center: Vec, val radius: Float) : Composition {
+        override val kind get() = CompositionKind.FOCAL_MASS
+    }
+
+    /**
+     * Lưới để đặt chủ thể vào. Ít nhất một trong [subject] và [horizon] khác null.
+     *
+     * @param fit chủ thể đang nằm gần điểm mạnh của lưới này tới đâu, 0..1.
+     */
+    class Framed(
+        override val kind: CompositionKind,
+        override val strength: Float,
+        val subject: Vec?,
+        val horizon: Float?,
+        val fit: Float = 0f,
+    ) : Composition
 }

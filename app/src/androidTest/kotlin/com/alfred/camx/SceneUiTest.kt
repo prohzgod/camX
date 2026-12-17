@@ -4,6 +4,7 @@ import android.Manifest
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -11,11 +12,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.alfred.camx.guidance.Vec
@@ -127,13 +132,28 @@ class SceneUiTest {
             Composition.ParallelLines(1f, 0.1f, corridor.lines) to SceneTarget(null, null),
             Composition.Reflection(1f, 0.45f) to SceneTarget(null, 0.5f),
             Composition.Symmetry(1f, 0.45f) to SceneTarget(0.5f, null),
-            Composition.GoldenRatio(1f, Vec(0.6f, 0.4f), null) to SceneTarget(0.7236f, 0.2764f),
-            Composition.GoldenRatio(1f, null, 0.5f) to SceneTarget(null, 0.382f),
-        )
+            Composition.LeadingLines(1f, Vec(0.5f, 0.5f), corridor.lines, radial = true) to SceneTarget(0.5f, 0.5f),
+            Composition.Diagonal(1f, Line(Vec(0f, 0f), Vec(1f, 1f))) to SceneTarget(null, null),
+            Composition.VShape(1f, Vec(0.4f, 0.6f), Vec(0f, 0f), Vec(1f, 0.1f)) to SceneTarget(0.382f, null),
+            Composition.Upright(1f, Vec(0.6f, 0.5f), top = 0.1f, cross = true) to SceneTarget(0.5f, null),
+            Composition.Upright(1f, Vec(0.6f, 0.8f), top = 0.1f, cross = false) to SceneTarget(0.75f, null),
+            Composition.FocalMass(1f, Vec(0.6f, 0.4f), 0.2f) to SceneTarget(0.618f, 0.382f),
+            Composition.Framed(CompositionKind.THIRDS, 1f, null, 0.5f) to SceneTarget(null, 0.333f),
+        ) + FRAMES.map { Composition.Framed(it, 1f, Vec(0.6f, 0.4f), null) to SceneTarget(0.7f, 0.3f) }
+        assertEquals(CompositionKind.entries.toSet(), all.map { it.first.kind }.toSet())
         for ((composition, target) in all) {
             val drawn = draw(SceneAdvice(composition, target, SceneAction.PAN_LEFT, listOf(composition.kind)))
             val changed = (0 until drawn.width step 2).sumOf { x -> (0 until drawn.height step 2).count { drawn[x, it] != Color.Blue } }
             assertTrue("${composition.kind} draws $changed", changed > 100)
+            // Có người thì cũng phải thấy hình, kể cả khi cầm ngang.
+            val y = if (composition is Composition.Framed) 0.3f else null
+            val staged = draw(
+                advice = SceneAdvice(composition, target, null, listOf(composition.kind)),
+                degrees = 90,
+                stage = StageAdvice(composition.kind, 0.3f, byHead = true, null, ready = false, y = y),
+            )
+            val lines = (0 until staged.width step 2).sumOf { x -> (0 until staged.height step 2).count { staged[x, it] != Color.Blue } }
+            assertTrue("${composition.kind} stages $lines", lines > 100)
         }
 
         val sentences = mutableListOf<String>()
@@ -146,13 +166,64 @@ class SceneUiTest {
             }
             SceneKinds(
                 SceneAdvice(corridor, SceneTarget(0.5f, 0.4f), null, listOf(CompositionKind.LEADING_LINES, CompositionKind.SYMMETRY)),
+                quarterTurn = 0,
                 onChoose = { chosen = it },
             )
         }
         assertTrue(sentences.none { '%' in it || it.isBlank() })
         assertTrue("Xoay máy sang phải, đưa chấm vào vòng tròn" in sentences)
         assertTrue("Chúc máy xuống, cho hai đường trùng nhau" in sentences)
-        compose.onNodeWithText(compose.activity.getString(R.string.scene_symmetry)).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.scene_leading_lines)).assertIsSelected()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.scene_symmetry)).performClick()
         assertEquals(CompositionKind.SYMMETRY, chosen)
+    }
+
+    /** Mọi kiểu đều có hình nhỏ riêng, và cầm ngang thì cả hàng xoay theo mà vẫn chạm được. */
+    @Test
+    fun iconsTellTheKindsApartInBothOrientations() {
+        val kinds = CompositionKind.entries
+        var chosen: CompositionKind? = null
+        for (turn in listOf(0, 90)) {
+            show {
+                SceneKinds(SceneAdvice(corridor, SceneTarget(0.5f, 0.4f), null, kinds), turn, onChoose = { chosen = it }, Modifier.background(Color.Blue))
+            }
+            for (kind in kinds.drop(1)) {
+                chosen = null
+                val names = kindNames.getValue(kind)
+                compose.onNodeWithContentDescription(compose.activity.getString(names)).performScrollTo().performClick()
+                assertEquals("turn $turn", kind, chosen)
+            }
+        }
+        show { Row { for (kind in kinds) CompositionIcon(kind, Color.White, Modifier.testTag(kind.name)) } }
+        val drawn = kinds.map { kind ->
+            val icon = compose.onNodeWithTag(kind.name).captureToImage().toPixelMap()
+            (0 until icon.height).map { y -> (0 until icon.width).map { x -> icon[x, y].alpha > 0.5f && icon[x, y].red > 0.5f } }
+        }
+        assertEquals(kinds.size, drawn.toSet().size)
+    }
+
+    private val kindNames = mapOf(
+        CompositionKind.RADIAL to R.string.scene_radial,
+        CompositionKind.DIAGONAL to R.string.scene_diagonal,
+        CompositionKind.V_SHAPE to R.string.scene_v_shape,
+        CompositionKind.PARALLEL_LINES to R.string.scene_parallel_lines,
+        CompositionKind.REFLECTION to R.string.scene_reflection,
+        CompositionKind.SYMMETRY to R.string.scene_symmetry,
+        CompositionKind.CROSS to R.string.scene_cross,
+        CompositionKind.L_SHAPE to R.string.scene_l_shape,
+        CompositionKind.FOCAL_MASS to R.string.scene_focal_mass,
+        CompositionKind.THIRDS to R.string.scene_thirds,
+        CompositionKind.GOLDEN_GRID to R.string.scene_golden_grid,
+        CompositionKind.GOLDEN_TRIANGLES to R.string.scene_golden_triangles,
+        CompositionKind.GOLDEN_SPIRAL to R.string.scene_golden_spiral,
+    )
+
+    private companion object {
+        val FRAMES = listOf(
+            CompositionKind.THIRDS,
+            CompositionKind.GOLDEN_GRID,
+            CompositionKind.GOLDEN_TRIANGLES,
+            CompositionKind.GOLDEN_SPIRAL,
+        )
     }
 }

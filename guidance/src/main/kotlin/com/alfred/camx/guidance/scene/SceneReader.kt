@@ -2,17 +2,19 @@ package com.alfred.camx.guidance.scene
 
 import com.alfred.camx.analysis.SceneImage
 import com.alfred.camx.guidance.Vec
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Mọi bố cục rõ trong cảnh, rõ nhất đứng đầu.
+ * Mọi bố cục rõ trong cảnh, đáng theo nhất đứng đầu.
  *
- * @param person người đứng trong cảnh. Đường nét của họ không được tính, và họ luôn là chủ thể của tỉ lệ vàng.
+ * @param person người đứng trong cảnh. Đường nét của họ không được tính, và họ luôn là chủ thể.
  */
 fun findCompositions(scene: SceneImage, person: PersonInScene? = null): List<Composition> {
     val erased = person?.let { scene.without(it.mask) }
@@ -23,49 +25,80 @@ fun findCompositions(scene: SceneImage, person: PersonInScene? = null): List<Com
         image.height,
         FloatArray(image.width * image.height) { 0.299f * image.red[it] + 0.587f * image.green[it] + 0.114f * image.blue[it] },
     )
-    val segments = findSegments(gray, minLength = MIN_LENGTH * gray.diagonal).filter { hidden == null || it.isMostlyOutside(hidden, gray.width) }
+    val segments = findSegments(gray, minLength = MIN_LENGTH * gray.diagonal)
+        .filter { hidden == null || it.isMostlyOutside(hidden, gray.width) }
+    val strokes = findStrokes(gray, segments)
+    // Bờ biển hay triền đồi có mép gồ ghề, phải nhìn từ xa mới thấy thành đường.
+    val small = gray.reduced(FAR)
+    val masses = findSegments(small, minLength = 0.12f * small.diagonal)
+        .filter { hidden == null || it.isMostlyOutside(hidden, gray.width, scale = gray.width / small.width) }
+    val broad = findStrokes(small, masses, loose = true)
+    val horizon = findHorizon(image, segments)
     val leading = findLeadingLines(gray, segments)?.takeIf { it.strength >= MIN_STRENGTH }
-    return listOfNotNull(
+    // Lối đi nào cũng có vài đường chéo và cạnh chữ V, nhắc thêm chúng chỉ làm rối.
+    val diagonal = if (leading != null) null else {
+        findDiagonal(strokes.map(gray::normalized) + broad.map(small::normalized))?.takeIf { it.strength >= MIN_STRENGTH }
+    }
+    val lines = listOf(
         leading,
+        diagonal,
+        if (leading == null) findValley(small, broad) else null,
         findParallelLines(gray, segments),
         // Hành lang có trần giống sàn, trông y như phản chiếu.
         if (leading == null) findMirror(gray, hidden, acrossWater = true) else null,
-        // Người mẫu thường đứng che ngay trục giữa, phần còn lại hai bên quá ít để biết có đối xứng thật không.
-        if (person == null) findMirror(gray, hidden = null, acrossWater = false) else null,
-        if (person == null) findGoldenRatio(image, segments) else Composition.GoldenRatio(MIN_STRENGTH, person.head, horizon = null),
-    ).filter { it.strength >= MIN_STRENGTH }.sortedByDescending { it.strength + it.kind.preference }
+    )
+    val around = if (person == null) {
+        val subject = findSubject(image)
+        listOf(
+            findMirror(gray, hidden = null, acrossWater = false),
+            findUpright(gray, strokes, horizon),
+            subject?.let { findFocalMass(it) },
+        ) + framesFor(subject?.takeIf { it.strength > 0.4f }, horizon, image.aspectRatio, diagonal)
+    } else {
+        // Không tìm đối xứng: người mẫu thường che ngay trục giữa, phần còn lại quá ít để biết có đối xứng thật không.
+        val body = bodyOf(person)
+        listOf(
+            body?.let { findUpright(it, horizon) },
+            body?.let { findFocalMass(small, it) },
+        ) + framesFor(person.head, null, MIN_STRENGTH, image.aspectRatio, diagonal)
+    }
+    return (lines + around).filterNotNull().filter { it.strength >= MIN_STRENGTH }.sortedByDescending { it.score }
 }
 
-/** Kiểu nào hiếm gặp và đáng chụp hơn thì được ưu tiên khi cùng rõ như nhau. */
-private val CompositionKind.preference: Float
-    get() = when (this) {
-        CompositionKind.REFLECTION -> 0.5f
-        CompositionKind.LEADING_LINES -> 0.4f
-        CompositionKind.SYMMETRY -> 0.2f
-        CompositionKind.PARALLEL_LINES -> 0.1f
-        CompositionKind.GOLDEN_RATIO -> 0f
+/** Kiểu vừa rõ vừa hiếm gặp thì đáng theo hơn. Lưới thì cảnh nào cũng có, nên chỉ dùng khi không còn gì đặc biệt. */
+internal val Composition.score: Float
+    get() = strength + when (this) {
+        is Composition.Reflection -> 0.5f
+        is Composition.LeadingLines -> 0.4f
+        is Composition.VShape -> 0.3f
+        is Composition.Symmetry, is Composition.Diagonal -> 0.2f
+        is Composition.ParallelLines, is Composition.Upright, is Composition.FocalMass -> 0.1f
+        is Composition.Framed -> 0.2f * fit - 0.2f
     }
 
 private const val MIN_LENGTH = 0.06f
 private const val MIN_STRENGTH = 0.5f
 
 /** Đoạn thẳng chạy ngang sau lưng người thì vẫn tính, miễn là quá nửa của nó còn nhìn thấy. */
-private fun Segment.isMostlyOutside(hidden: BooleanArray, width: Int): Boolean {
+private fun Segment.isMostlyOutside(hidden: BooleanArray, width: Int, scale: Int = 1): Boolean {
     val steps = length.toInt().coerceAtLeast(1)
     val covered = (0..steps).count { step ->
         val point = from + (to - from) * (step / steps.toFloat())
-        hidden.getOrElse(point.y.toInt() * width + point.x.toInt().coerceIn(0, width - 1)) { false }
+        hidden.getOrElse((point.y * scale).toInt() * width + (point.x * scale).toInt().coerceIn(0, width - 1)) { false }
     }
     return 2 * covered < steps
 }
 
-private fun Gray.normalized(point: Vec) = Vec(point.x / width, point.y / height)
+/** Cạnh dài của ảnh khi chỉ cần thấy các mảng lớn. */
+private const val FAR = 48
+
+internal fun Gray.normalized(point: Vec) = Vec(point.x / width, point.y / height)
 
 private fun Gray.lines(segments: List<Segment>) =
     segments.sortedByDescending { it.length }.take(24).map { Line(normalized(it.from), normalized(it.to)) }
 
 /** 0 khi [value] bằng [low], 1 khi bằng [high]. */
-private fun ramp(value: Float, low: Float, high: Float) = ((value - low) / (high - low)).coerceIn(0f, 1f)
+internal fun ramp(value: Float, low: Float, high: Float) = ((value - low) / (high - low)).coerceIn(0f, 1f)
 
 // ---- Đường dẫn ----
 
@@ -108,7 +141,19 @@ internal fun findLeadingLines(image: Gray, segments: List<Segment>): Composition
     val share = followers.sumOf { it.length.toDouble() }.toFloat() / slanted.sumOf { it.length.toDouble() }.toFloat()
     val reach = followers.sumOf { it.length.toDouble() }.toFloat() / image.diagonal
     val strength = minOf(ramp(share, 0.3f, 0.7f), ramp(reach, 0.4f, 1.3f), ramp(spread, 0.25f, 0.7f))
-    return Composition.LeadingLines(strength, image.normalized(refined), image.lines(followers))
+    return Composition.LeadingLines(strength, image.normalized(refined), image.lines(followers), isRadial(segments, refined))
+}
+
+/** Các nan tỏa ra đủ mọi phía. Lối đi thì chỉ có ở các góc, còn ngay trên, dưới và hai bên điểm tụ thì trống. */
+private fun isRadial(segments: List<Segment>, center: Vec): Boolean {
+    val filled = BooleanArray(12)
+    for (segment in segments) {
+        if (pull(segment, center) < 0.35f) continue
+        val offset = segment.middle - center
+        // Phần đầu tiên nằm cân hai bên phương ngang, vì đó là chỗ lối đi để trống.
+        filled[((atan2(offset.y, offset.x) / PI + 1) * 6 + 0.5).toInt() % 12] = true
+    }
+    return filled.count { it } >= 10
 }
 
 /** Đường này chỉ đúng về [point] tới đâu, 0..1. */
@@ -354,8 +399,8 @@ private fun edgeMatch(edges: Array<FloatArray>, covered: Array<BooleanArray>?, a
 private const val MIN_TEXTURE = 15f
 
 /** Ảnh nhỏ khoảng 60 pixel cạnh dài. Phản chiếu là chuyện của mảng lớn, chi tiết nhỏ chỉ thêm nhiễu. */
-private fun Gray.reduced(): Gray {
-    val step = (maxOf(width, height) / 60).coerceAtLeast(1)
+private fun Gray.reduced(longSide: Int = 60): Gray {
+    val step = (maxOf(width, height) / longSide).coerceAtLeast(1)
     val (columns, rows) = width / step to height / step
     return Gray(columns, rows, reduce(values, width, step, columns, rows))
 }
@@ -367,17 +412,41 @@ private fun reduce(values: FloatArray, width: Int, step: Int, columns: Int, rows
     sum / (step * step)
 }
 
-// ---- Tỉ lệ vàng ----
+// ---- Chủ thể và lưới ----
 
-internal fun findGoldenRatio(image: SceneImage, segments: List<Segment>): Composition.GoldenRatio? {
-    val horizon = findHorizon(image, segments)
-    val subject = findSubject(image)
-    if (horizon == null && subject == null) return null
-    return Composition.GoldenRatio(
-        strength = maxOf(horizon?.second ?: 0f, subject?.second ?: 0f),
-        subject = subject?.first,
-        horizon = horizon?.first,
-    )
+private fun framesFor(subject: Subject?, horizon: Pair<Float, Float>?, aspectRatio: Float, diagonal: Composition.Diagonal?) =
+    framesFor(subject?.center, horizon?.first, maxOf(subject?.strength ?: 0f, horizon?.second ?: 0f), aspectRatio, diagonal)
+
+/** Các lưới dùng được cho chủ thể này. Lưới nào có điểm mạnh gần chủ thể hơn thì hợp hơn, vì đỡ phải dịch. */
+private fun framesFor(
+    subject: Vec?,
+    horizon: Float?,
+    strength: Float,
+    aspectRatio: Float,
+    diagonal: Composition.Diagonal?,
+): List<Composition> {
+    // Chỉ có đường chân trời thì không có điểm nào để đặt vào tam giác hay xoắn ốc.
+    val kinds = when {
+        subject != null -> listOf(
+            CompositionKind.THIRDS,
+            CompositionKind.GOLDEN_GRID,
+            CompositionKind.GOLDEN_TRIANGLES,
+            CompositionKind.GOLDEN_SPIRAL,
+        )
+        horizon != null -> listOf(CompositionKind.THIRDS, CompositionKind.GOLDEN_GRID)
+        else -> return emptyList()
+    }
+    return kinds.map { kind ->
+        val spots = kind.strongSpots(aspectRatio)
+        fun away(value: Float) = spots.minOf { abs(value - it) }
+        val distance = if (subject != null) hypot(away(subject.x), away(subject.y)) else away(checkNotNull(horizon))
+        val bonus = when (kind) {
+            CompositionKind.THIRDS -> 0.2f
+            CompositionKind.GOLDEN_TRIANGLES -> if (diagonal != null) 0.4f else -0.1f
+            else -> 0f
+        }
+        Composition.Framed(kind, strength, subject, horizon, (0.8f - distance / 0.25f + bonus).coerceIn(0f, 1f))
+    }
 }
 
 /** Đường gần ngang, dài gần hết ảnh. Trả về độ cao 0..1 và độ rõ. */
@@ -401,8 +470,21 @@ private fun findHorizon(image: SceneImage, segments: List<Segment>): Pair<Float,
     return (level to 0.75f * ramp(cover, 0.35f, 0.85f)).takeIf { it.second > 0.4f }
 }
 
-/** Vùng có màu và độ sáng khác hẳn phần còn lại, gọn trong một chỗ. Trả về tâm và độ rõ. */
-private fun findSubject(image: SceneImage): Pair<Vec, Float>? {
+/**
+ * @param share phần của mọi chỗ nổi bật trong ảnh nằm gọn ở đây.
+ * @param contrast nổi hơn mức trung bình của ảnh bao nhiêu lần.
+ * @param size phần diện tích ảnh.
+ * @param compactness gọn trong lòng ảnh thì gần 1. Một dải dài hay vùng tràn ra mép ảnh thì gần 0.
+ */
+internal class Subject(val center: Vec, share: Float, contrast: Float, val size: Float, val compactness: Float) {
+    val clarity: Float = minOf(ramp(share, 0.35f, 0.75f), ramp(contrast, 2.5f, 5f))
+
+    /** Chủ thể để đặt vào một điểm thì phải nhỏ. Khối to thì xem [findFocalMass]. */
+    val strength: Float get() = minOf(clarity, 1 - ramp(size, 0.1f, 0.2f)) * 0.85f
+}
+
+/** Vùng có màu và độ sáng khác hẳn phần còn lại, gọn trong một chỗ. */
+internal fun findSubject(image: SceneImage): Subject? {
     val step = (maxOf(image.width, image.height) / 48).coerceAtLeast(1)
     val (columns, rows) = image.width / step to image.height / step
     val channels = listOf(image.red, image.green, image.blue).map { reduce(it, image.width, step, columns, rows) }
@@ -431,8 +513,16 @@ private fun findSubject(image: SceneImage): Pair<Vec, Float>? {
         x += salience[at] * (at % columns + 0.5f)
         y += salience[at] * (at / columns + 0.5f)
     }
-    val strength = minOf(ramp(share, 0.35f, 0.75f), ramp(peak / mean, 2.5f, 5f), 1 - ramp(size, 0.1f, 0.2f)) * 0.85f
-    return (Vec(x / sum / columns, y / sum / rows) to strength).takeIf { strength > 0.4f }
+    val across = cells.minOf { it % columns }..cells.maxOf { it % columns }
+    val down = cells.minOf { it / columns }..cells.maxOf { it / columns }
+    val sides = (across.last - across.first + 1f) to (down.last - down.first + 1f)
+    val touching = cells.count { it % columns == 0 || it % columns == columns - 1 || it < columns || it >= columns * (rows - 1) }
+    val compactness = minOf(
+        ramp(cells.size / (sides.first * sides.second), 0.3f, 0.55f),
+        ramp(minOf(sides.first, sides.second) / maxOf(sides.first, sides.second), 0.2f, 0.5f),
+        1 - ramp(touching / maxOf(sides.first, sides.second), 0f, 0.25f),
+    )
+    return Subject(Vec(x / sum / columns, y / sum / rows), share, peak / mean, size, compactness)
 }
 
 private fun blurred(values: FloatArray, columns: Int, rows: Int, radius: Int): FloatArray {

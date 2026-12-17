@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -30,6 +29,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.alfred.camx.analysis.PoseLandmark
 import com.alfred.camx.analysis.rotated
@@ -42,6 +43,7 @@ import com.alfred.camx.guidance.scene.SceneAdvice
 import com.alfred.camx.guidance.scene.StageAdvice
 import com.alfred.camx.guidance.scene.StageMove
 import com.alfred.camx.guidance.scene.anchor
+import com.alfred.camx.guidance.scene.frameLines
 import com.alfred.camx.guidance.scene.goldenSpiral
 
 const val SCENE_OVERLAY_TAG = "scene_overlay"
@@ -64,36 +66,8 @@ fun SceneOverlay(scene: SceneView, stage: StageAdvice?, modifier: Modifier = Mod
     Canvas(modifier.testTag(SCENE_OVERLAY_TAG)) {
         if (stage != null) {
             drawStage(scene, stage, if (stage.ready) FrameColors.Good else accent)
-            return@Canvas
-        }
-        val advice = scene.advice
-        val color = if (advice.aligned) FrameColors.Good else accent
-        fun place(point: Vec) = onPreview(scene, point)
-        when (val composition = advice.composition) {
-            is Composition.LeadingLines -> {
-                drawLines(composition.lines, color, 2.dp.toPx(), ::place)
-                drawTarget(place(Vec(advice.target.x ?: 0.5f, advice.target.y ?: 0.5f)), place(composition.vanishing), color)
-            }
-            is Composition.ParallelLines -> drawLines(composition.lines, color, 2.dp.toPx(), ::place)
-            is Composition.Reflection -> {
-                drawLevel(place(Vec(0f, composition.axis)), place(Vec(1f, composition.axis)), color, dashed = false)
-                advice.target.y?.let { drawLevel(place(Vec(0f, it)), place(Vec(1f, it)), Color.White, dashed = true) }
-            }
-            is Composition.Symmetry -> {
-                drawLevel(place(Vec(composition.axis, 0f)), place(Vec(composition.axis, 1f)), color, dashed = false)
-                advice.target.x?.let { drawLevel(place(Vec(it, 0f)), place(Vec(it, 1f)), Color.White, dashed = true) }
-            }
-            is Composition.GoldenRatio -> {
-                val (x, y) = advice.target
-                if (x != null && y != null) {
-                    drawSpiral(goldenSpiral(eyeOnRight = x > 0.5f, eyeAtBottom = y > 0.5f, landscape = scene.aspectRatio > 1), ::place)
-                    drawTarget(place(Vec(x, y)), place(composition.anchor), color)
-                } else if (y != null) {
-                    val horizon = composition.anchor.y
-                    drawLevel(place(Vec(0f, horizon)), place(Vec(1f, horizon)), color, dashed = false)
-                    drawLevel(place(Vec(0f, y)), place(Vec(1f, y)), Color.White, dashed = true)
-                }
-            }
+        } else {
+            drawAdvice(scene, if (scene.advice.aligned) FrameColors.Good else accent)
         }
     }
 }
@@ -103,22 +77,78 @@ private fun DrawScope.onPreview(scene: SceneView, point: Vec): Offset {
     return Offset(landmark.x * size.width, landmark.y * size.height)
 }
 
-/** Có người thì nét bố cục mảnh hơn, nhường chỗ cho viền dáng, và chỗ cần đứng là một vạch dọc. */
-private fun DrawScope.drawStage(scene: SceneView, stage: StageAdvice, color: Color) {
+private fun DrawScope.drawAdvice(scene: SceneView, color: Color) {
+    val advice = scene.advice
+    val (x, y) = advice.target
+    val composition = advice.composition
+    val at = composition.anchor
     fun place(point: Vec) = onPreview(scene, point)
-    when (val composition = scene.advice.composition) {
-        is Composition.LeadingLines -> drawLines(composition.lines, color, 1.5.dp.toPx(), ::place)
-        is Composition.ParallelLines -> drawLines(composition.lines, color, 1.5.dp.toPx(), ::place)
-        is Composition.Reflection ->
-            drawLevel(place(Vec(0f, composition.axis)), place(Vec(1f, composition.axis)), color, dashed = false)
-        is Composition.Symmetry -> Unit
-        is Composition.GoldenRatio -> {
-            val spiral = goldenSpiral(eyeOnRight = stage.x > 0.5f, eyeAtBottom = false, landscape = scene.aspectRatio > 1)
-            drawSpiral(spiral, ::place)
-            return
+    drawShape(composition, Vec(x ?: at.x, y ?: at.y), color, 2.dp.toPx(), scene.aspectRatio, ::place)
+    when {
+        x != null && y != null -> drawTarget(place(Vec(x, y)), place(at), color)
+        x != null -> {
+            // Nét liền là chỗ đang nằm, nét đứt là chỗ cần tới.
+            drawLevel(place(Vec(at.x, 0f)), place(Vec(at.x, 1f)), color, dashed = false)
+            drawLevel(place(Vec(x, 0f)), place(Vec(x, 1f)), Color.White, dashed = true)
+        }
+        y != null -> {
+            drawLevel(place(Vec(0f, at.y)), place(Vec(1f, at.y)), color, dashed = false)
+            drawLevel(place(Vec(0f, y)), place(Vec(1f, y)), Color.White, dashed = true)
         }
     }
-    drawLevel(place(Vec(stage.x, 0f)), place(Vec(stage.x, 1f)), if (stage.ready) color else Color.White, dashed = true)
+}
+
+/** Có người thì nét bố cục mảnh hơn, nhường chỗ cho viền dáng. Chỗ cần đứng là một vạch dọc, hoặc vòng tròn cho khuôn mặt. */
+private fun DrawScope.drawStage(scene: SceneView, stage: StageAdvice, color: Color) {
+    fun place(point: Vec) = onPreview(scene, point)
+    val y = stage.y
+    drawShape(scene.advice.composition, Vec(stage.x, y ?: 0f), color, 1.5.dp.toPx(), scene.aspectRatio, ::place)
+    if (y != null) {
+        drawRing(place(Vec(stage.x, y)), if (stage.ready) color else Color.White)
+    } else {
+        drawLevel(place(Vec(stage.x, 0f)), place(Vec(stage.x, 1f)), if (stage.ready) color else Color.White, dashed = true)
+    }
+}
+
+/**
+ * Hình của một bố cục, không kèm chỗ cần tới.
+ *
+ * @param focus điểm đang nhắm, để biết vẽ xoắn ốc và tam giác theo chiều nào.
+ */
+private fun DrawScope.drawShape(
+    composition: Composition,
+    focus: Vec,
+    color: Color,
+    width: Float,
+    aspectRatio: Float,
+    place: (Vec) -> Offset,
+) {
+    when (composition) {
+        is Composition.LeadingLines -> drawLines(composition.lines, color, width, place)
+        is Composition.ParallelLines -> drawLines(composition.lines, color, width, place)
+        is Composition.Diagonal -> drawLines(listOf(composition.line), color, 1.5f * width, place)
+        is Composition.VShape ->
+            drawLines(listOf(Line(composition.left, composition.apex), Line(composition.right, composition.apex)), color, 1.5f * width, place)
+        is Composition.Reflection -> drawLevel(place(Vec(0f, composition.axis)), place(Vec(1f, composition.axis)), color, dashed = false)
+        is Composition.Upright -> {
+            val (x, y) = composition.joint
+            drawLevel(place(Vec(0f, y)), place(Vec(1f, y)), color, dashed = false)
+            drawLevel(place(Vec(x, composition.top)), place(Vec(x, if (composition.cross) 1f else y)), color, dashed = false)
+        }
+        is Composition.FocalMass -> {
+            val edge = place(composition.center + Vec(0f, composition.radius))
+            val radius = (edge - place(composition.center)).getDistance()
+            drawCircle(SHADOW, radius, place(composition.center), style = Stroke(width + 2.dp.toPx()))
+            drawCircle(color, radius, place(composition.center), style = Stroke(width))
+        }
+        // Trục được vẽ cùng với chỗ cần tới.
+        is Composition.Symmetry -> Unit
+        is Composition.Framed -> if (composition.kind == CompositionKind.GOLDEN_SPIRAL) {
+            drawSpiral(goldenSpiral(eyeOnRight = focus.x > 0.5f, eyeAtBottom = focus.y > 0.5f, landscape = aspectRatio > 1), place)
+        } else {
+            drawLines(frameLines(composition.kind, focus, aspectRatio), Color.White.copy(alpha = 0.8f), 1.dp.toPx(), place)
+        }
+    }
 }
 
 private val SHADOW = Color.Black.copy(alpha = 0.35f)
@@ -140,11 +170,14 @@ private fun DrawScope.drawLevel(from: Offset, to: Offset, color: Color, dashed: 
 
 /** Chấm là chỗ đang nằm, vòng tròn là chỗ cần tới. */
 private fun DrawScope.drawTarget(target: Offset, current: Offset, color: Color) {
-    val ring = 16.dp.toPx()
-    drawCircle(SHADOW, ring, target, style = Stroke(5.dp.toPx()))
-    drawCircle(Color.White, ring, target, style = Stroke(2.5.dp.toPx()))
+    drawRing(target, Color.White)
     drawCircle(SHADOW, 8.dp.toPx(), current)
     drawCircle(color, 6.dp.toPx(), current)
+}
+
+private fun DrawScope.drawRing(center: Offset, color: Color) {
+    drawCircle(SHADOW, 16.dp.toPx(), center, style = Stroke(5.dp.toPx()))
+    drawCircle(color, 16.dp.toPx(), center, style = Stroke(2.5.dp.toPx()))
 }
 
 private fun DrawScope.drawSpiral(points: List<Vec>, place: (Vec) -> Offset) {
@@ -157,31 +190,36 @@ private fun DrawScope.drawSpiral(points: List<Vec>, place: (Vec) -> Offset) {
     drawPath(path, Color.White.copy(alpha = 0.8f), style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round))
 }
 
-/** Các kiểu bố cục máy đang thấy. Chạm để chuyển sang kiểu khác. */
+/**
+ * Các kiểu bố cục hợp với cảnh này. Chạm để chuyển sang kiểu khác. Chỉ kiểu đang dùng mới có tên, còn lại là hình nhỏ,
+ * để mười mấy kiểu vẫn vừa một hàng.
+ */
 @Composable
-fun SceneKinds(advice: SceneAdvice, onChoose: (CompositionKind) -> Unit, modifier: Modifier = Modifier) {
+fun SceneKinds(advice: SceneAdvice, quarterTurn: Int, onChoose: (CompositionKind) -> Unit, modifier: Modifier = Modifier) {
     val accent = LocalAppTheme.current.frameAccent
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
         for (kind in advice.kinds) {
             val active = kind == advice.composition.kind
-            Box(
+            val name = stringResource(kind.label)
+            val color = if (active) accent else Color.White
+            Row(
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .rotatedInLayout((360 - quarterTurn) % 360)
                     .clip(CircleShape)
                     .background(FrameColors.Scrim)
                     .selectable(active, role = Role.RadioButton) { onChoose(kind) }
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
+                    .semantics { if (!active) contentDescription = name }
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = if (active) 14.dp else 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(kind.label),
-                    color = if (active) accent else Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                )
+                CompositionIcon(kind, color)
+                if (active) Text(name, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
     }
@@ -204,32 +242,51 @@ fun sceneAdviceText(advice: SceneAdvice): String {
     )
 }
 
+/** Câu nói khi bố cục này đã vào đúng chỗ. */
+@Composable
+fun readyText(kind: CompositionKind): String = stringResource(kind.ready)
+
 /** Null khi người mẫu đã đứng đúng chỗ. */
 @Composable
-fun stageText(stage: StageAdvice): String? {
-    val place = stringResource(
-        when (stage.kind) {
-            CompositionKind.LEADING_LINES -> R.string.stage_vanishing_point
-            CompositionKind.SYMMETRY -> R.string.stage_center_line
-            CompositionKind.PARALLEL_LINES, CompositionKind.REFLECTION -> R.string.stage_golden_line
-            CompositionKind.GOLDEN_RATIO -> R.string.stage_spiral_eye
-        },
-    )
-    return when (stage.move) {
-        StageMove.LEFT -> stringResource(R.string.stage_move_left, place)
-        StageMove.RIGHT -> stringResource(R.string.stage_move_right, place)
-        null -> null
-    }
+fun stageText(stage: StageAdvice): String? = when (stage.move) {
+    StageMove.LEFT -> stringResource(R.string.stage_move_left, stringResource(stage.kind.place))
+    StageMove.RIGHT -> stringResource(R.string.stage_move_right, stringResource(stage.kind.place))
+    StageMove.TILT_UP -> stringResource(R.string.stage_tilt_up)
+    StageMove.TILT_DOWN -> stringResource(R.string.stage_tilt_down)
+    null -> null
 }
+
+@get:StringRes
+private val CompositionKind.place: Int
+    get() = when (this) {
+        CompositionKind.LEADING_LINES -> R.string.stage_vanishing_point
+        CompositionKind.RADIAL -> R.string.stage_radial_center
+        CompositionKind.DIAGONAL -> R.string.stage_diagonal
+        CompositionKind.V_SHAPE -> R.string.stage_v_bottom
+        CompositionKind.SYMMETRY, CompositionKind.CROSS -> R.string.stage_center_line
+        CompositionKind.L_SHAPE -> R.string.stage_one_side
+        CompositionKind.PARALLEL_LINES, CompositionKind.REFLECTION, CompositionKind.FOCAL_MASS -> R.string.stage_golden_line
+        CompositionKind.THIRDS, CompositionKind.GOLDEN_GRID, CompositionKind.GOLDEN_TRIANGLES -> R.string.stage_strong_point
+        CompositionKind.GOLDEN_SPIRAL -> R.string.stage_spiral_eye
+    }
 
 @get:StringRes
 private val CompositionKind.label: Int
     get() = when (this) {
         CompositionKind.LEADING_LINES -> R.string.scene_leading_lines
+        CompositionKind.RADIAL -> R.string.scene_radial
+        CompositionKind.DIAGONAL -> R.string.scene_diagonal
+        CompositionKind.V_SHAPE -> R.string.scene_v_shape
         CompositionKind.PARALLEL_LINES -> R.string.scene_parallel_lines
         CompositionKind.REFLECTION -> R.string.scene_reflection
         CompositionKind.SYMMETRY -> R.string.scene_symmetry
-        CompositionKind.GOLDEN_RATIO -> R.string.scene_golden_ratio
+        CompositionKind.CROSS -> R.string.scene_cross
+        CompositionKind.L_SHAPE -> R.string.scene_l_shape
+        CompositionKind.FOCAL_MASS -> R.string.scene_focal_mass
+        CompositionKind.THIRDS -> R.string.scene_thirds
+        CompositionKind.GOLDEN_GRID -> R.string.scene_golden_grid
+        CompositionKind.GOLDEN_TRIANGLES -> R.string.scene_golden_triangles
+        CompositionKind.GOLDEN_SPIRAL -> R.string.scene_golden_spiral
     }
 
 @get:StringRes
@@ -239,5 +296,15 @@ private val CompositionKind.ready: Int
         CompositionKind.PARALLEL_LINES -> R.string.scene_parallel_lines_ready
         CompositionKind.REFLECTION -> R.string.scene_reflection_ready
         CompositionKind.SYMMETRY -> R.string.scene_symmetry_ready
-        CompositionKind.GOLDEN_RATIO -> R.string.scene_golden_ratio_ready
+        CompositionKind.RADIAL -> R.string.scene_radial_ready
+        CompositionKind.DIAGONAL -> R.string.scene_diagonal_ready
+        CompositionKind.V_SHAPE -> R.string.scene_v_shape_ready
+        CompositionKind.CROSS -> R.string.scene_cross_ready
+        CompositionKind.L_SHAPE -> R.string.scene_l_shape_ready
+        CompositionKind.FOCAL_MASS -> R.string.scene_focal_mass_ready
+        CompositionKind.THIRDS,
+        CompositionKind.GOLDEN_GRID,
+        CompositionKind.GOLDEN_TRIANGLES,
+        CompositionKind.GOLDEN_SPIRAL,
+        -> R.string.scene_strong_point_ready
     }

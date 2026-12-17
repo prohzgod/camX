@@ -186,7 +186,7 @@ class OutlineTest {
         assertEquals(ground, here.origin.y + 1.2f * here.torso, 0.001f)
 
         val byFace = GuideAnchor().apply { see(seen) }
-            .stand(Figure(person.left, person.right, Vec(0.3f, -1.4f), 0.3f), StageAdvice(CompositionKind.GOLDEN_RATIO, 0.2764f, byHead = true, null, false))
+            .stand(Figure(person.left, person.right, Vec(0.3f, -1.4f), 0.3f), StageAdvice(CompositionKind.GOLDEN_SPIRAL, 0.2764f, byHead = true, null, false))
         assertEquals(0.2764f * ASPECT, byFace.origin.x + 0.3f * byFace.torso, 0.001f)
     }
 

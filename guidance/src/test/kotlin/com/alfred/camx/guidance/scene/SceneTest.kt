@@ -28,10 +28,11 @@ class SceneTest {
         return SceneImage(width, height, values, values, values)
     }
 
-    /** Lối đi có các vạch cùng chạy về một điểm. */
+    /** Lối đi: các vạch ở sàn, trần và hai tường cùng chạy về một điểm, còn chính giữa mỗi mặt thì trống. */
     private fun corridor(x: Float, y: Float) = scene { px, py ->
+        val (dx, dy) = abs(px - x) to abs(py - y) * 4 / 3
         val bearing = kotlin.math.atan2((py - y) * 4 / 3, px - x)
-        if (((bearing + 4) * 3.1f).toInt() % 2 == 0) 190f else 70f
+        if (dx > 2.5f * dy || dy > 2.5f * dx) 130f else if (((bearing + 4) * 5).toInt() % 2 == 0) 190f else 70f
     }
 
     /** Dãy nhà ngẫu nhiên. Khối nhà cao thấp khác nhau nên hai bên không giống nhau. */
@@ -101,12 +102,12 @@ class SceneTest {
     }
 
     @Test
-    fun aLoneSubjectOrAHorizonCallsForTheGoldenRatio() {
+    fun aLoneSubjectOrAHorizonCallsForAGrid() {
         val boat = scene { x, y -> if (hypot((x - 0.6f) * 180, (y - 0.55f) * 240) < 14) 235f else 60f }
-        val subject = findCompositions(boat).filterIsInstance<Composition.GoldenRatio>().first().subject
+        val subject = findCompositions(boat).filterIsInstance<Composition.Framed>().first().subject
         assertEquals(0.6f, checkNotNull(subject).x, 0.04f)
         assertEquals(0.55f, subject.y, 0.04f)
-        val sea = findCompositions(scene { _, y -> if (y < 0.5f) 210f else 90f }).filterIsInstance<Composition.GoldenRatio>().first()
+        val sea = findCompositions(scene { _, y -> if (y < 0.5f) 210f else 90f }).filterIsInstance<Composition.Framed>().first()
         assertEquals(0.5f, checkNotNull(sea.horizon), 0.02f)
         assertNull(sea.subject)
     }
@@ -208,8 +209,8 @@ class SceneTest {
 
         val (wall, striped) = withPerson(scene { _, _ -> 130f }, center = 0.5f)
         val plain = findCompositions(wall, striped)
-        assertEquals(listOf(CompositionKind.GOLDEN_RATIO), plain.map { it.kind })
-        assertEquals(0.5f, checkNotNull((plain.first() as Composition.GoldenRatio).subject).x, 0.001f)
+        assertEquals(GRIDS, plain.map { it.kind }.toSet())
+        assertEquals(0.5f, checkNotNull((plain.first() as Composition.Framed).subject).x, 0.001f)
 
         val (water, bather) = withPerson(lake(0.5f), center = 0.3f, halfWidth = 0.1f)
         assertEquals(CompositionKind.REFLECTION, findCompositions(water, bather).first().kind)
@@ -227,7 +228,7 @@ class SceneTest {
         assertTrue(coach.update(path, at(0.68f)).ready)
         assertEquals(StageMove.LEFT, coach.update(path, at(0.7f)).move)
 
-        val golden = Composition.GoldenRatio(0.5f, Vec(0.5f, 0.3f), null)
+        val golden = Composition.Framed(CompositionKind.GOLDEN_SPIRAL, 0.5f, Vec(0.5f, 0.3f), null)
         val centred = coach.update(golden, at(0.5f))
         assertEquals(0.2764f, centred.x, 0.001f)
         assertTrue(centred.byHead)
@@ -249,6 +250,138 @@ class SceneTest {
     }
 
     @Test
+    fun oneBigSlopeIsADiagonalButARoofIsNot() {
+        val slope = scene { x, y -> if (y > 0.1f + 0.8f * x) 70f else 200f }
+        val found = findCompositions(slope)
+        assertEquals(CompositionKind.DIAGONAL, found.first().kind)
+        val point = (found.first() as Composition.Diagonal).line.thirdPoint()
+        assertEquals((1 / 3f - 0.1f) / 0.8f, point.x, 0.05f)
+        val roof = scene { x, y -> if (y > 0.1f + 1.4f * abs(x - 0.5f)) 70f else 200f }
+        val kinds = findCompositions(roof).map { it.kind }
+        assertTrue("$kinds", CompositionKind.DIAGONAL !in kinds && CompositionKind.V_SHAPE !in kinds)
+    }
+
+    @Test
+    fun twoSlopesMeetingBelowAreAV() {
+        for (apex in listOf(0.35f, 0.5f, 0.62f)) {
+            // Triền núi gồ ghề, không phải đường thẳng.
+            val valley = scene { x, y -> if (y > 0.65f - 0.9f * abs(x - apex) + 0.015f * kotlin.math.sin(x * 60)) 60f else 205f }
+            val found = findCompositions(valley).filterIsInstance<Composition.VShape>().firstOrNull()
+            assertEquals("$apex", apex, checkNotNull(found).apex.x, 0.06f)
+            assertEquals(0.65f, found.apex.y, 0.1f)
+        }
+    }
+
+    @Test
+    fun spokesAreRadialButACorridorIsNot() {
+        val wheel = scene { x, y ->
+            val angle = kotlin.math.atan2((y - 0.5f) * 4 / 3, x - 0.5f)
+            if (((angle + 4) * 16 / 6.2832f).toInt() % 2 == 0) 200f else 60f
+        }
+        assertTrue(findCompositions(wheel).any { it.kind == CompositionKind.RADIAL })
+        val hall = scene { x, y ->
+            val (dx, dy) = abs(x - 0.5f) to abs(y - 0.5f)
+            if (dx > dy) (if (dx / (dy + 0.001f) > 2.2f) 170f else 90f) else (if (dy / (dx + 0.001f) > 2.2f) 220f else 130f)
+        }
+        assertTrue(findCompositions(hall).none { it.kind == CompositionKind.RADIAL })
+    }
+
+    @Test
+    fun aPostOnTheHorizonIsACrossOrAnL() {
+        fun post(x: Float, from: Float, to: Float, level: Float) = scene { px, py ->
+            if (abs(px - x) < 0.02f && py in from..to) 20f else if (py < level) 210f else 110f
+        }
+        val cross = findCompositions(post(0.5f, 0.1f, 0.85f, 0.45f)).filterIsInstance<Composition.Upright>().first()
+        assertTrue(cross.cross)
+        assertEquals(0.5f, cross.joint.x, 0.04f)
+        assertEquals(0.45f, cross.joint.y, 0.03f)
+        val corner = findCompositions(post(0.25f, 0.15f, 0.78f, 0.78f)).filterIsInstance<Composition.Upright>().first()
+        assertEquals(CompositionKind.L_SHAPE, corner.kind)
+    }
+
+    /** Người mẫu là nét đứng, chân trời là nét ngang. */
+    @Test
+    fun aPersonAgainstTheHorizonIsACrossOrAnL() {
+        fun kinds(level: Float) = withPerson(scene { _, y -> if (y < level) 210f else 90f }, center = 0.4f)
+            .let { (image, person) -> findCompositions(image, person).map { it.kind } }
+        assertTrue(CompositionKind.CROSS in kinds(0.5f))
+        assertTrue(CompositionKind.L_SHAPE in kinds(0.85f))
+    }
+
+    @Test
+    fun aDishOnABareTableIsAFocalMass() {
+        val dish = scene { x, y -> if (hypot((x - 0.55f) * 180, (y - 0.45f) * 240) < 42) 235f else 70f }
+        val found = findCompositions(dish).filterIsInstance<Composition.FocalMass>().first()
+        assertEquals(0.55f, found.center.x, 0.04f)
+        assertEquals(0.45f, found.center.y, 0.04f)
+    }
+
+    /** Lưới nào gần người nhất thì được chọn, và lúc nào cũng nhường cho bố cục có thật trong cảnh. */
+    @Test
+    fun gridsFitThePersonAndGiveWayToTheScene() {
+        fun first(x: Float, y: Float): CompositionKind {
+            val (image, person) = withPerson(scene { _, _ -> 130f }, center = x)
+            return findCompositions(image, PersonInScene(person.mask, Vec(x, y))).first().kind
+        }
+        assertEquals(CompositionKind.THIRDS, first(0.33f, 0.33f))
+        assertEquals(CompositionKind.GOLDEN_GRID, first(0.46f, 0.42f))
+        assertEquals(CompositionKind.GOLDEN_SPIRAL, first(0.22f, 0.22f))
+        val (path, walker) = withPerson(corridor(0.5f, 0.4f), center = 0.33f)
+        assertEquals(CompositionKind.LEADING_LINES, findCompositions(path, walker).first().kind)
+    }
+
+    /** Trước đây lưới hiện ra trước thì chiếm chỗ mãi, vì có người là lúc nào cũng có lưới. */
+    @Test
+    fun aClearlyBetterCompositionTakesOverUnlessTheUserChose() {
+        val grid = Composition.Framed(CompositionKind.THIRDS, 0.5f, Vec(0.4f, 0.4f), null, fit = 1f)
+        val lines = Composition.LeadingLines(0.9f, Vec(0.5f, 0.5f), emptyList())
+        fun run(choose: Boolean): List<CompositionKind?> {
+            val coach = SceneCoach()
+            repeat(4) { coach.update(listOf(grid), it * STEP) }
+            if (choose) coach.choose(CompositionKind.THIRDS)
+            return (4..14).map { coach.update(listOf(lines, grid), it * STEP)?.composition?.kind }
+        }
+        val free = run(choose = false)
+        assertEquals(CompositionKind.THIRDS, free.first())
+        assertEquals(CompositionKind.LEADING_LINES, free.last())
+        assertEquals(setOf(CompositionKind.THIRDS), run(choose = true).toSet())
+        // Hơn chút ít thì không đáng để đổi.
+        val coach = SceneCoach()
+        val other = Composition.Framed(CompositionKind.GOLDEN_GRID, 0.5f, Vec(0.4f, 0.4f), null, fit = 0.6f)
+        repeat(4) { coach.update(listOf(other), it * STEP) }
+        assertEquals(CompositionKind.GOLDEN_GRID, (4..14).map { coach.update(listOf(grid, other), it * STEP) }.last()?.composition?.kind)
+    }
+
+    @Test
+    fun theFaceIsBroughtToTheRightHeightWithoutCuttingTheFeet() {
+        val thirds = Composition.Framed(CompositionKind.THIRDS, 0.5f, Vec(0.3f, 0.5f), null)
+        fun at(headY: Float, feetY: Float) = StageCoach().update(thirds, StandingAt(0.33f, 0.33f, headY, feetY))
+        assertEquals(StageMove.TILT_DOWN, at(0.55f, 0.95f).move)
+        assertEquals(StageMove.TILT_UP, at(0.12f, 0.7f).move)
+        assertTrue(at(0.12f, 0.95f).ready)
+        assertTrue(at(0.36f, 0.95f).ready)
+    }
+
+    @Test
+    fun gridLinesMeetAtTheirStrongSpots() {
+        for (aspect in listOf(3f / 4f, 4f / 3f)) for (right in listOf(true, false)) for (bottom in listOf(true, false)) {
+            val spots = CompositionKind.GOLDEN_TRIANGLES.strongSpots(aspect)
+            val focus = Vec(if (right) spots.last() else spots.first(), if (bottom) spots.last() else spots.first())
+            val lines = frameLines(CompositionKind.GOLDEN_TRIANGLES, focus, aspect)
+            // Điểm mạnh là chỗ hai nét gặp nhau, và hai nét đó vuông góc trên ảnh thật.
+            val through = lines.filter { line ->
+                val along = line.to - line.from
+                val offset = focus - line.from
+                abs(along.x * offset.y - along.y * offset.x) / along.length < 0.01f
+            }
+            assertEquals("$aspect $focus", 2, through.size)
+            val (a, b) = through.map { Vec((it.to.x - it.from.x) * aspect, it.to.y - it.from.y) }
+            assertEquals(0f, a.x * b.x + a.y * b.y, 0.01f)
+        }
+        assertEquals(4, frameLines(CompositionKind.THIRDS, Vec(0f, 0f), 1f).size)
+    }
+
+    @Test
     fun readingASceneIsQuick() {
         val image = corridor(0.5f, 0.5f)
         repeat(30) { findCompositions(image) }
@@ -260,5 +393,11 @@ class SceneTest {
 
     private companion object {
         const val STEP = 300_000_000L
+        val GRIDS = setOf(
+            CompositionKind.THIRDS,
+            CompositionKind.GOLDEN_GRID,
+            CompositionKind.GOLDEN_TRIANGLES,
+            CompositionKind.GOLDEN_SPIRAL,
+        )
     }
 }
