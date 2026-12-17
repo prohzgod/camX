@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.alfred.camx.camera.FlashMode
+import com.alfred.camx.modes.CaptureMode
 
 private val TIMERS = listOf(0, 3, 10)
 
@@ -62,17 +63,29 @@ fun TopBar(state: CameraUiState, viewModel: CameraViewModel, onOpenSettings: () 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val flash = state.settings.flash
-        BarButton(
-            icon = flash.icon,
-            label = stringResource(R.string.flash_state, flashLabel(flash)),
-            active = flash == FlashMode.ON,
-            quarterTurn = state.quarterTurn,
-            enabled = state.hasFlash,
-            onClick = {
-                val next = FlashMode.entries[(flash.ordinal + 1) % FlashMode.entries.size]
-                viewModel.updateSettings { it.copy(flash = next) }
-            },
-        )
+        if (state.modes.films) {
+            // Quay thì đèn phải sáng liên tục, không có chuyện chớp một cái.
+            BarButton(
+                icon = if (state.torch) R.drawable.ic_flash_on else R.drawable.ic_flash_off,
+                label = stringResource(R.string.torch),
+                active = state.torch,
+                quarterTurn = state.quarterTurn,
+                enabled = state.hasFlash && state.ready,
+                onClick = { viewModel.setTorch(!state.torch) },
+            )
+        } else {
+            BarButton(
+                icon = flash.icon,
+                label = stringResource(R.string.flash_state, flashLabel(flash)),
+                active = flash == FlashMode.ON,
+                quarterTurn = state.quarterTurn,
+                enabled = state.hasFlash,
+                onClick = {
+                    val next = FlashMode.entries[(flash.ordinal + 1) % FlashMode.entries.size]
+                    viewModel.updateSettings { it.copy(flash = next) }
+                },
+            )
+        }
         BarButton(
             icon = R.drawable.ic_timer,
             label = stringResource(R.string.timer_state, timerLabel(state.timerSeconds)),
@@ -88,13 +101,24 @@ fun TopBar(state: CameraUiState, viewModel: CameraViewModel, onOpenSettings: () 
             quarterTurn = state.quarterTurn,
             onClick = { viewModel.updateSettings { it.copy(grid = !it.grid) } },
         )
-        BarButton(
-            icon = R.drawable.ic_pose,
-            label = stringResource(R.string.auto_shutter),
-            active = state.autoShutter,
-            quarterTurn = state.quarterTurn,
-            onClick = { viewModel.setAutoShutter(!state.autoShutter) },
-        )
+        if (state.modes.mode == CaptureMode.PHOTO) {
+            BarButton(
+                icon = R.drawable.ic_sparkle,
+                label = stringResource(R.string.light_beauty),
+                active = state.modes.lightBeauty,
+                quarterTurn = state.quarterTurn,
+                onClick = { viewModel.changeModes { it.copy(lightBeauty = !it.lightBeauty) } },
+            )
+        }
+        if (state.modes.guides) {
+            BarButton(
+                icon = R.drawable.ic_pose,
+                label = stringResource(R.string.auto_shutter),
+                active = state.autoShutter,
+                quarterTurn = state.quarterTurn,
+                onClick = { viewModel.setAutoShutter(!state.autoShutter) },
+            )
+        }
         BarButton(
             icon = R.drawable.ic_tune,
             label = stringResource(R.string.quick_settings),

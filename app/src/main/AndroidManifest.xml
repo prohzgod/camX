@@ -7,6 +7,10 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Chỉ xin khi vào chế độ quay video có tiếng. Từ chối thì vẫn quay được, không có tiếng. -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Chỉ xin khi người dùng bật "Lưu vị trí vào ảnh" hoặc bấm "Dùng vị trí hiện tại". -->
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

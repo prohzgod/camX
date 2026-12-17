@@ -64,6 +64,7 @@ android {
 dependencies {
     implementation(project(":analysis"))
     implementation(project(":camera"))
+    implementation(project(":effects"))
     implementation(project(":guidance"))
     implementation(project(":imaging"))
 

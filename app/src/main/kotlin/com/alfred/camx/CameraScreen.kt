@@ -1,5 +1,6 @@
 package com.alfred.camx
 
+import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -10,17 +11,22 @@ import androidx.camera.compose.CameraXViewfinder
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,13 +41,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -50,6 +59,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.camera.Lens
 import com.alfred.camx.editor.EditorActivity
 import com.alfred.camx.guidance.GROUP_SIZE
+import com.alfred.camx.modes.CaptureMode
+import com.alfred.camx.modes.HistogramView
+import com.alfred.camx.modes.ModePanel
+import com.alfred.camx.modes.ModeStrip
+import com.alfred.camx.modes.ProcessingBadge
+import com.alfred.camx.modes.RecordingBadge
+import com.alfred.camx.modes.RecordingState
 import com.alfred.camx.pose.LocalBodyShape
 import com.alfred.camx.pose.PoseGallery
 import com.alfred.camx.pose.PoseGuide
@@ -57,7 +73,11 @@ import com.alfred.camx.pose.PosePicker
 import com.alfred.camx.pose.PoseToggle
 
 private val TOP_BAR_HEIGHT = 56.dp
-private val CAPTURE_BAR_HEIGHT = 120.dp
+private val CAPTURE_BAR_HEIGHT = 100.dp
+private val MODE_STRIP_HEIGHT = 36.dp
+
+/** Ba hàng của bảng chế độ: thẻ, lựa chọn, thanh trượt. */
+private val PANEL_HEIGHT = 126.dp
 private val ZOOM_ROW_HEIGHT = 52.dp
 
 /** Vừa đủ hai dòng chữ nhỏ. */
@@ -78,9 +98,9 @@ private fun CameraContent(viewModel: CameraViewModel) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var galleryOpen by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(lifecycleOwner, state.lens, attempt) {
-        viewModel.openCamera(lifecycleOwner, state.lens)
-    }
+    val plan = state.plan
+    LaunchedEffect(lifecycleOwner, plan, attempt) { viewModel.openCamera(lifecycleOwner, plan) }
+    val recording by viewModel.recording.collectAsStateWithLifecycle()
     DeviceSensors(viewModel)
 
     BoxWithConstraints(
@@ -90,16 +110,27 @@ private fun CameraContent(viewModel: CameraViewModel) {
             .safeDrawingPadding(),
     ) {
         // Chia chỗ theo số đo cố định, để nút chụp không xê dịch khi câu gợi ý dài ngắn khác nhau.
-        val room = maxHeight - TOP_BAR_HEIGHT - CAPTURE_BAR_HEIGHT
-        val frameHeight = minOf(maxWidth * 4 / 3, room - STRIP_MIN_HEIGHT)
+        val room = maxHeight - TOP_BAR_HEIGHT - MODE_STRIP_HEIGHT - CAPTURE_BAR_HEIGHT
+        val films = state.modes.films
+        val plain = state.modes.mode == CaptureMode.PHOTO
+        // Khung quay video cao hơn khung ảnh, nên bảng của nó nằm đè lên hình. Các chế độ khác có chỗ bên dưới.
+        val panelBelow = !plain && !films
+        val ratio = if (films) 9f / 16f else 3f / 4f
+        val kept = when {
+            films -> 0.dp
+            panelBelow -> PANEL_HEIGHT
+            else -> STRIP_MIN_HEIGHT
+        }
+        val frameHeight = minOf(maxWidth / ratio, room - kept)
         // Nút zoom nằm dưới khung hình để không che chân người. Màn hình ngắn thì đành để bên trong.
-        val zoomBelow = room - frameHeight >= STRIP_MIN_HEIGHT + ZOOM_ROW_HEIGHT
+        val zoomBelow = plain && room - frameHeight >= STRIP_MIN_HEIGHT + ZOOM_ROW_HEIGHT
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             TopBar(state, viewModel, onOpenSettings = { settingsOpen = true }, Modifier.height(TOP_BAR_HEIGHT))
-            Box(Modifier.height(frameHeight).aspectRatio(3f / 4f), contentAlignment = Alignment.Center) {
+            Box(Modifier.height(frameHeight).aspectRatio(ratio), contentAlignment = Alignment.Center) {
                 Viewfinder(
                     viewModel = viewModel,
                     state = state,
+                    recording = recording,
                     zoomInside = !zoomBelow,
                     onBrowsePoses = { galleryOpen = true },
                     modifier = Modifier.fillMaxSize().clipToBounds().background(Color.Black),
@@ -124,23 +155,46 @@ private fun CameraContent(viewModel: CameraViewModel) {
                     }
                 }
             }
-            GuidanceStrip(viewModel, state, Modifier.weight(1f))
+            when {
+                panelBelow -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ModePanel(viewModel, state) }
+                films -> Spacer(Modifier.weight(1f))
+                else -> GuidanceStrip(viewModel, state, Modifier.weight(1f))
+            }
+            Box(Modifier.height(MODE_STRIP_HEIGHT)) {
+                if (recording == null) {
+                    ModeStrip(
+                        selected = state.modes.mode,
+                        enabled = !state.stacking && !state.capturing,
+                        onSelect = { mode -> viewModel.changeModes { it.copy(mode = mode) } },
+                    )
+                }
+            }
             CaptureBar(
                 state = state,
+                recording = recording,
+                burst = viewModel.burst,
                 autoProgress = viewModel.autoProgress,
                 poseChoice = viewModel.poseChoice,
                 poseProgress = viewModel.poseProgress,
                 onShutter = viewModel::onShutter,
                 onSwitchLens = viewModel::switchLens,
-                onEditPhoto = {
-                    context.startActivity(Intent(context, EditorActivity::class.java).setData(state.lastPhoto))
-                },
+                onPause = viewModel::toggleRecordingPause,
+                onMute = viewModel::toggleRecordingMute,
+                onOpenLast = { context.startActivity(openIntent(context, state)) },
                 modifier = Modifier.height(CAPTURE_BAR_HEIGHT),
             )
         }
     }
     if (settingsOpen) QuickSettings(state, viewModel, onDismiss = { settingsOpen = false })
     if (galleryOpen) Poses(viewModel, state, onDismiss = { galleryOpen = false })
+}
+
+/** Ảnh thì mở ra chỉnh, video thì để app xem video của máy lo. */
+private fun openIntent(context: Context, state: CameraUiState): Intent {
+    if (!state.lastIsVideo) return Intent(context, EditorActivity::class.java).setData(state.lastPhoto)
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(state.lastPhoto, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // Bảng chọn app của hệ thống luôn mở được, kể cả khi máy không có app nào xem được video.
+    return Intent.createChooser(view, null)
 }
 
 @Composable
@@ -167,6 +221,7 @@ private fun Poses(viewModel: CameraViewModel, state: CameraUiState, onDismiss: (
 private fun Viewfinder(
     viewModel: CameraViewModel,
     state: CameraUiState,
+    recording: RecordingState?,
     zoomInside: Boolean,
     onBrowsePoses: () -> Unit,
     modifier: Modifier,
@@ -201,14 +256,17 @@ private fun Viewfinder(
         if (state.settings.measurements) {
             AnalysisPanel(viewModel.analysisStatus, viewModel.sceneMillis, Modifier.align(Alignment.TopStart))
         }
-        GuidanceInFrame(viewModel, state, Modifier.fillMaxSize())
-        if (zoomInside && state.ready) {
-            ZoomButtons(
-                viewModel = viewModel,
-                range = state.zoomRange,
-                quarterTurn = state.quarterTurn,
-                onFrame = true,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
+        if (state.modes.guides) {
+            // Chế độ có bảng riêng chiếm mất dải chữ bên dưới, nên câu gợi ý vào trong khung.
+            val inside = state.modes.mode != CaptureMode.PHOTO
+            GuidanceInFrame(viewModel, state, always = inside, Modifier.fillMaxSize().padding(bottom = if (inside) 56.dp else 0.dp))
+        }
+        FrameBottom(viewModel, state, recording, zoomInside, Modifier.align(Alignment.BottomCenter))
+        FrameTop(viewModel, state, recording, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
+        if (state.modes.mode == CaptureMode.PRO && state.modes.pro.histogram) {
+            HistogramView(
+                viewModel.histogram,
+                Modifier.align(if (state.settings.measurements) Alignment.CenterStart else Alignment.TopStart).padding(8.dp),
             )
         }
         SceneChoice(
@@ -218,8 +276,68 @@ private fun Viewfinder(
                 .align(Alignment.BottomStart)
                 .padding(start = 8.dp, end = 80.dp, bottom = if (zoomInside) 66.dp else 8.dp),
         )
-        if (state.ready) PoseColumn(viewModel, state, showToggle = zoomInside, onBrowsePoses, Modifier.fillMaxSize())
+        if (state.ready && state.modes.guides) PoseColumn(viewModel, state, showToggle = zoomInside, onBrowsePoses, Modifier.fillMaxSize())
         ShutterBlink(state.shots, Modifier.fillMaxSize())
+    }
+}
+
+/** Nút zoom, và bảng của chế độ quay khi nó phải nằm trong khung hình. */
+@Composable
+private fun FrameBottom(
+    viewModel: CameraViewModel,
+    state: CameraUiState,
+    recording: RecordingState?,
+    zoomInside: Boolean,
+    modifier: Modifier,
+) {
+    var panelOpen by rememberSaveable { mutableStateOf(true) }
+    val theme = LocalAppTheme.current
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (zoomInside && state.ready) {
+            Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.BottomCenter) {
+                ZoomButtons(viewModel, state.zoomRange, state.quarterTurn, onFrame = true)
+                if (state.modes.films && recording == null) {
+                    val label = stringResource(if (panelOpen) R.string.hide_options else R.string.show_options)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 10.dp)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(FrameColors.Scrim)
+                            .clickable(role = Role.Button) { panelOpen = !panelOpen },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_tune), contentDescription = label, tint = if (panelOpen) theme.frameAccent else Color.White)
+                    }
+                }
+            }
+        }
+        if (state.modes.films && recording == null && panelOpen) {
+            ModePanel(viewModel, state, Modifier.fillMaxWidth().background(theme.body.copy(alpha = 0.84f)).padding(vertical = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun FrameTop(viewModel: CameraViewModel, state: CameraUiState, recording: RecordingState?, modifier: Modifier) {
+    val burst by viewModel.burst.collectAsStateWithLifecycle()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (recording != null) RecordingBadge(recording)
+        if (state.processing > 0) ProcessingBadge()
+        val hint = when {
+            state.stacking -> R.string.stacking_hint
+            burst > 0f -> R.string.trail_hint
+            else -> null
+        }
+        if (hint != null) {
+            Text(
+                text = stringResource(hint),
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.background(FrameColors.Scrim, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 

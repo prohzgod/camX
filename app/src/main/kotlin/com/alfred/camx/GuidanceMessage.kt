@@ -57,10 +57,14 @@ fun GuidanceStrip(viewModel: CameraViewModel, state: CameraUiState, modifier: Mo
     }
 }
 
-/** Câu chữ nằm ở mép dưới của ảnh và quay theo hướng cầm máy. Phủ kín khung hình. */
+/**
+ * Câu chữ nằm ở mép dưới của ảnh và quay theo hướng cầm máy. Phủ kín khung hình.
+ *
+ * @param always hiện cả khi cầm máy dọc, dùng khi dưới khung hình không còn chỗ cho [GuidanceStrip].
+ */
 @Composable
-fun GuidanceInFrame(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifier = Modifier) {
-    if (state.quarterTurn == 0) return
+fun GuidanceInFrame(viewModel: CameraViewModel, state: CameraUiState, always: Boolean, modifier: Modifier = Modifier) {
+    if (state.quarterTurn == 0 && !always) return
     Box(modifier) {
         GuidanceMessage(
             viewModel = viewModel,

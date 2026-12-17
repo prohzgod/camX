@@ -1,23 +1,38 @@
 package com.alfred.camx
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.location.Location
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.camera.core.CameraEffect
 import androidx.camera.core.SurfaceRequest
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
 import com.alfred.camx.analysis.AnalysisStatus
+import com.alfred.camx.analysis.Histogram
 import com.alfred.camx.analysis.PoseAnalyzer
 import com.alfred.camx.analysis.PoseFrame
 import com.alfred.camx.analysis.PoseLandmark
 import com.alfred.camx.analysis.SceneFrame
 import com.alfred.camx.analysis.rotated
 import com.alfred.camx.camera.CameraSession
+import com.alfred.camx.camera.CameraSetup
 import com.alfred.camx.camera.Lens
+import com.alfred.camx.camera.ManualControls
+import com.alfred.camx.camera.ManualRange
+import com.alfred.camx.camera.Metering
+import com.alfred.camx.camera.OpenedCamera
+import com.alfred.camx.camera.VideoQuality
+import com.alfred.camx.camera.VideoSpec
 import com.alfred.camx.camera.quarterTurn
+import com.alfred.camx.effects.Cutout
+import com.alfred.camx.effects.LiveEffects
+import com.alfred.camx.effects.PhotoStudio
 import com.alfred.camx.guidance.AutoShutter
 import com.alfred.camx.guidance.Face
 import com.alfred.camx.guidance.FaceFocus
@@ -44,6 +59,22 @@ import com.alfred.camx.guidance.scene.StageAdvice
 import com.alfred.camx.guidance.scene.StageCoach
 import com.alfred.camx.guidance.scene.StandingAt
 import com.alfred.camx.guidance.scene.findCompositions
+import com.alfred.camx.modes.CameraPlan
+import com.alfred.camx.modes.CaptureMode
+import com.alfred.camx.modes.Creative
+import com.alfred.camx.modes.CreativeShots
+import com.alfred.camx.modes.LookStore
+import com.alfred.camx.modes.Looks
+import com.alfred.camx.modes.ModeState
+import com.alfred.camx.modes.NobodyFoundException
+import com.alfred.camx.modes.RecordingState
+import com.alfred.camx.modes.UnfinishedShot
+import com.alfred.camx.modes.VideoAbilities
+import com.alfred.camx.modes.VideoController
+import com.alfred.camx.modes.VideoStyle
+import com.alfred.camx.modes.liveSettings
+import com.alfred.camx.modes.photoLook
+import com.alfred.camx.modes.plan
 import com.alfred.camx.pose.FavoritePoses
 import com.alfred.camx.pose.PhotoFrame
 import com.alfred.camx.stamp.StampedCopy
@@ -83,8 +114,20 @@ data class CameraUiState(
     /** Hướng cầm máy theo chiều kim đồng hồ: 0, 90, 180 hoặc 270. */
     val quarterTurn: Int = 0,
     val lastPhoto: Uri? = null,
+    val lastIsVideo: Boolean = false,
+    val modes: ModeState = ModeState(),
+    /** Đèn sáng liên tục, chỉ dùng lúc quay. */
+    val torch: Boolean = false,
+    val manual: ManualRange? = null,
+    val stabilizes: Boolean = false,
+    /** Số ảnh đang được xử lý sau khi chụp. */
+    val processing: Int = 0,
+    /** Đang cộng dồn ánh sáng, bấm chụp lần nữa để dừng. */
+    val stacking: Boolean = false,
     @get:StringRes val error: Int? = null,
-)
+) {
+    val plan: CameraPlan get() = modes.plan(lens)
+}
 
 /** @param suggestions ba dáng đang gợi ý, rỗng khi không có người hoặc gợi ý dáng đang tắt. */
 data class PoseChoice(val suggestions: List<ModelPose> = emptyList(), val picked: ModelPose? = null)
@@ -99,6 +142,20 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val session = CameraSession(application, analyzer.executor, analyzer)
     private val location = LocationSource(application)
     private val stampedCopy = StampedCopy(application)
+    private val lookStore = LookStore(application)
+    private val studio = PhotoStudio(application)
+    private val shots = CreativeShots(application, studio)
+
+    /** Chỉ tạo khi có chế độ cần tới, để chụp ảnh thường không tốn gì thêm. */
+    private var effects: LiveEffects? = null
+    private val video = VideoController(
+        session = session,
+        onSaved = { uri -> _state.update { it.copy(lastPhoto = uri, lastIsVideo = true) } },
+        onFailed = { _state.update { it.copy(error = R.string.error_video) } },
+    )
+    val recording: StateFlow<RecordingState?> = video.state
+    val metering: StateFlow<Metering?> = session.metering
+    val histogram: StateFlow<Histogram?> = analyzer.histogram
     private val tiltMeter = TiltMeter()
     private val faceFocus = FaceFocus()
 
@@ -129,11 +186,37 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     /** Mặt trong khung hình gần nhất, theo tọa độ preview. */
     private var face: Face? = null
 
-    private val _state = MutableStateFlow(CameraUiState(settings = settingsStore.load()))
+    private val _state = MutableStateFlow(
+        CameraUiState(
+            settings = settingsStore.load(),
+            modes = ModeState(
+                lightBeauty = lookStore.lightBeauty,
+                video = lookStore.loadVideo(),
+                videoLook = !lookStore.loadLooks().video.isOff,
+            ),
+        ),
+    )
     val state: StateFlow<CameraUiState> = _state.asStateFlow()
     val surfaceRequest: StateFlow<SurfaceRequest?> = session.surfaceRequest
     val pose: StateFlow<PoseFrame?> = analyzer.pose
     val analysisStatus: StateFlow<AnalysisStatus> = analyzer.status
+
+    private val _looks = MutableStateFlow(lookStore.loadLooks())
+    val looks: StateFlow<Looks> = _looks.asStateFlow()
+
+    private val _manual = MutableStateFlow(ManualControls())
+    val manual: StateFlow<ManualControls> = _manual.asStateFlow()
+
+    /** Các ảnh của tấm ghép đang chụp dở. */
+    private val _unfinished = MutableStateFlow(UnfinishedShot())
+    val unfinished: StateFlow<UnfinishedShot> = _unfinished.asStateFlow()
+
+    /** Tiến độ lấy loạt khung hình cho bóng chuyển động, 0 khi không lấy. */
+    private val _burst = MutableStateFlow(0f)
+    val burst: StateFlow<Float> = _burst.asStateFlow()
+
+    /** Camera mà [ModeState.abilities] thuộc về. */
+    private var abilitiesLens: Lens? = null
 
     private val _guidance = MutableStateFlow<Guidance>(Guidance.None)
     val guidance: StateFlow<Guidance> = _guidance.asStateFlow()
@@ -202,35 +285,149 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    suspend fun openCamera(owner: LifecycleOwner, requested: Lens) {
+    /**
+     * Mở camera theo [plan]. Nếu hỏi máy xong mới biết phải mở cách khác thì chỉ đổi trạng thái rồi thôi, màn hình sẽ
+     * gọi lại với [CameraUiState.plan] mới.
+     */
+    suspend fun openCamera(owner: LifecycleOwner, plan: CameraPlan) {
         _state.update { it.copy(ready = false, error = null) }
         resetControls()
         try {
             val lenses = session.availableLenses()
-            val lens = requested.takeIf { it in lenses } ?: lenses.firstOrNull()
+            val lens = plan.lens.takeIf { it in lenses } ?: lenses.firstOrNull()
             if (lens == null) {
                 _state.update { it.copy(error = R.string.error_no_camera) }
                 return
             }
-            val camera = session.bind(owner, lens)
-            analyzer.start(camera.previewRotationDegrees)
+            _state.update { it.copy(lens = lens, lenses = lenses) }
+            if (plan.video != null && abilitiesLens != lens) {
+                val (normal, slow) = session.videoChoices(lens)
+                abilitiesLens = lens
+                _state.update { it.copy(modes = it.modes.copy(abilities = VideoAbilities(normal, slow))) }
+            }
+            if (_state.value.plan != plan) return
+            val camera = bind(owner, plan) ?: return
+            // Khung hình đi qua hiệu ứng thì đã thẳng chiều với màn hình sẵn.
+            analyzer.start(if (plan.effects) 0 else camera.previewRotationDegrees)
             session.setFlash(_state.value.settings.flash)
             _state.update {
                 it.copy(
-                    lens = lens,
-                    lenses = lenses,
                     ready = true,
                     hasFlash = camera.hasFlash,
                     zoomRange = camera.zoomRange,
                     exposureRange = camera.exposureRange,
+                    manual = camera.manual,
+                    stabilizes = camera.stabilizes,
+                    torch = false,
                 )
             }
+            if (_state.value.modes.mode == CaptureMode.PRO && !_manual.value.isAuto) session.setManual(_manual.value)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Cannot open camera", e)
             _state.update { it.copy(error = R.string.error_camera) }
         }
+    }
+
+    /** Máy khai báo quay được nhưng ghép với thứ khác thì có khi không, nên thử dần từ cách nặng tới cách nhẹ. */
+    private suspend fun bind(owner: LifecycleOwner, plan: CameraPlan): OpenedCamera? {
+        val video = plan.video
+        val attempts = if (video == null) {
+            listOf(plan, plan.copy(raw = false, largePreview = false))
+        } else {
+            listOf(
+                plan,
+                plan.copy(video = video.copy(stabilized = false)),
+                plan.copy(video = VideoSpec(minOf(video.quality, VideoQuality.FHD))),
+                plan.copy(video = VideoSpec(VideoQuality.HD)),
+            )
+        }.distinct()
+        var failure: RuntimeException? = null
+        for (attempt in attempts) {
+            val targets = if (attempt.video == null) CameraEffect.PREVIEW else CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
+            val effect = if (attempt.effects) liveEffects().effectFor(targets) else null
+            try {
+                return session.bind(owner, attempt.lens, CameraSetup(attempt.video, effect, attempt.raw, attempt.largePreview))
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "Camera refused $attempt", e)
+                failure = e
+            }
+        }
+        if (!plan.effects) throw checkNotNull(failure)
+        onEffectsBroken()
+        return null
+    }
+
+    private fun liveEffects(): LiveEffects = effects ?: LiveEffects(getApplication(), analyzer) { error ->
+        Log.e(TAG, "Live effects failed", error)
+        viewModelScope.launch { onEffectsBroken() }
+    }.also {
+        effects = it
+        it.quarterTurn = _state.value.quarterTurn
+        applyLooks()
+    }
+
+    private fun onEffectsBroken() {
+        effects?.close()
+        effects = null
+        _state.update { it.copy(modes = it.modes.copy(effectsBroken = true), error = R.string.error_effects) }
+    }
+
+    private fun applyLooks() {
+        val modes = _state.value.modes
+        val waiting = _unfinished.value.cutouts
+        effects?.settings = modes.liveSettings(
+            looks = _looks.value,
+            ghosts = if (modes.creative == Creative.CLONE) waiting else emptyList(),
+            silhouette = if (modes.creative == Creative.DOUBLE) waiting.firstOrNull() else null,
+        )
+        analyzer.histogramWanted = modes.mode == CaptureMode.PRO && modes.pro.histogram
+    }
+
+    /** Đang quay hoặc đang chụp dở thì không đổi được gì phải mở lại camera. */
+    private val busy: Boolean
+        get() = video.state.value != null || _state.value.let { it.stacking || it.capturing || it.countdown > 0 }
+
+    fun changeModes(change: (ModeState) -> ModeState) {
+        if (busy) return
+        val before = _state.value.modes
+        val modes = change(before)
+        if (modes == before) return
+        if (modes.mode != before.mode || modes.creative != before.creative) {
+            _unfinished.value = UnfinishedShot()
+            _autoProgress.value = 0f
+            if (!modes.guides) pickPose(null)
+        }
+        _state.update { it.copy(modes = modes, error = null) }
+        if (modes.lightBeauty != before.lightBeauty) lookStore.lightBeauty = modes.lightBeauty
+        if (modes.video != before.video) lookStore.save(modes.video)
+        applyLooks()
+    }
+
+    /** Gọi liên tục khi đang kéo thanh trượt. Gọi [saveLooks] khi thả tay. */
+    fun changeLooks(change: (Looks) -> Looks) {
+        val looks = change(_looks.value)
+        val videoLook = !looks.video.isOff
+        // Bật hay tắt hẳn hiệu ứng thì phải mở lại camera, mà đang quay thì không được.
+        if (videoLook != _state.value.modes.videoLook && busy) return
+        _looks.value = looks
+        if (videoLook != _state.value.modes.videoLook) {
+            _state.update { it.copy(modes = it.modes.copy(videoLook = videoLook)) }
+        }
+        applyLooks()
+    }
+
+    fun saveLooks() = lookStore.save(_looks.value)
+
+    fun setManual(controls: ManualControls) {
+        _manual.value = controls
+        session.setManual(controls)
+    }
+
+    fun setTorch(on: Boolean) {
+        session.setTorch(on)
+        _state.update { it.copy(torch = on) }
     }
 
     /** CameraX đưa zoom, lấy nét và độ sáng về mặc định mỗi khi đóng camera, nên giao diện cũng vậy. */
@@ -242,9 +439,13 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _focus.value = null
         _exposure.value = 0f
         _zoom.value = 1f
+        _state.update { it.copy(torch = false) }
     }
 
     fun switchLens() {
+        if (busy) return
+        _unfinished.value = UnfinishedShot()
+        applyLooks()
         _state.update { current ->
             current.copy(lens = current.lenses.firstOrNull { it != current.lens } ?: current.lens)
         }
@@ -300,6 +501,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         scheduleFocusTimeout()
     }
 
+    /** Chỉnh sáng ở chế độ chuyên nghiệp: giữ nguyên tới khi đổi lại, không tự mất sau vài giây. */
+    fun holdExposure(ev: Float) = applyExposure(ev)
+
     private fun applyExposure(ev: Float) {
         val allowed = ev.coerceIn(_state.value.exposureRange)
         _exposure.value = allowed
@@ -333,12 +537,12 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun chooseComposition(kind: CompositionKind) = sceneCoach.choose(kind)
 
-    private fun wantsCompositions(state: CameraUiState) = state.settings.scenes && state.lens == Lens.BACK
+    private fun wantsCompositions(state: CameraUiState) = state.settings.scenes && state.lens == Lens.BACK && state.modes.guides
 
     /** Bật tắt việc lấy ảnh thu nhỏ, và bỏ bố cục cũ khi không còn ai cần tới nó. */
     private fun watchScene(state: CameraUiState) {
         val running = state.ready && analysisStatus.value !is AnalysisStatus.Overheated
-        analyzer.sceneWanted = running && (wantsCompositions(state) || state.settings.poses)
+        analyzer.sceneWanted = running && (wantsCompositions(state) || (state.settings.poses && state.modes.guides))
         if (running && wantsCompositions(state)) return
         sceneCoach.reset()
         _scene.value = null
@@ -429,22 +633,58 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Cập nhật gợi ý và câu nhắc dáng theo người đang đứng trong khung. */
     private fun followPose(figure: Figure?, now: Long) {
-        if (!_state.value.settings.poses) return
+        if (!_state.value.settings.poses || !_state.value.modes.guides) return
         val suggestions = suggester?.update(figure, now).orEmpty()
         _poseChoice.update { it.copy(suggestions = suggestions) }
         _poseProgress.value = _poseChoice.value.picked?.let { coach.update(figure, it, now) }
     }
 
-    /** Nút chụp: chụp ngay, bắt đầu hẹn giờ, hoặc dừng hẹn giờ đang chạy. */
+    /** Nút chụp: chụp hoặc quay ngay, bắt đầu hẹn giờ, hoặc dừng thứ đang chạy. */
     fun onShutter() {
         val current = _state.value
         when {
+            video.state.value != null -> video.stop()
+            current.stacking -> finishStacking()
             !current.ready || current.capturing -> Unit
             current.countdown > 0 -> cancelCountdown()
             current.timerSeconds > 0 -> startCountdown(current.timerSeconds)
+            else -> fire()
+        }
+    }
+
+    private fun fire() {
+        val modes = _state.value.modes
+        when {
+            modes.films -> startRecording()
+            modes.mode != CaptureMode.CREATIVE -> takePhoto()
+            modes.creative == Creative.CLONE -> takeClone()
+            modes.creative == Creative.DOUBLE -> takeDouble()
+            modes.creative == Creative.LIGHT -> startStacking()
+            modes.creative == Creative.TRAIL -> takeTrail()
             else -> takePhoto()
         }
     }
+
+    private fun startRecording() {
+        val state = _state.value
+        val modes = state.modes
+        val ordinary = modes.mode == CaptureMode.CREATIVE || modes.video.style == VideoStyle.NORMAL
+        _state.update { it.copy(error = null) }
+        video.start(
+            location = lastLocation,
+            withSound = ordinary && modes.video.sound && soundAllowed(),
+            speedUp = if (modes.mode == CaptureMode.VIDEO && modes.video.style == VideoStyle.LAPSE && state.plan.effects) modes.video.speedUp else 1,
+            effects = effects.takeIf { state.plan.effects },
+        )
+    }
+
+    fun soundAllowed(): Boolean = ContextCompat.checkSelfPermission(
+        getApplication(), Manifest.permission.RECORD_AUDIO,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    fun toggleRecordingPause() = video.togglePause()
+
+    fun toggleRecordingMute() = video.toggleMute()
 
     private fun startCountdown(seconds: Int) {
         countdownJob = viewModelScope.launch {
@@ -453,7 +693,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 delay(1000)
             }
             _state.update { it.copy(countdown = 0) }
-            takePhoto()
+            fire()
         }
     }
 
@@ -462,25 +702,115 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _state.update { it.copy(countdown = 0) }
     }
 
-    private fun takePhoto() {
+    private fun takePhoto() = shoot {
+        val photo = capture()
+        val look = _state.value.modes.photoLook(_looks.value)
+        if (look.isOff) finish(photo) else process { finish(shots.applyLook(photo, look) ?: photo) }
+    }
+
+    /** Chụp thêm một lần cho ảnh phân thân. Người vừa chụp hiện mờ trên màn hình để lần sau đứng chỗ khác. */
+    private fun takeClone() = shoot {
+        val cutout = cutOut()
+        val photo = capture()
+        _unfinished.update { UnfinishedShot(it.photos + photo, it.cutouts + listOfNotNull(cutout)) }
+        applyLooks()
+        if (_unfinished.value.photos.size == MAX_CLONES) finishClones()
+    }
+
+    fun finishClones() {
+        val photos = _unfinished.value.photos
+        if (photos.size < 2) return
+        discardUnfinished()
+        process { finish(shots.joinClones(photos)) }
+    }
+
+    fun discardUnfinished() {
+        _unfinished.value = UnfinishedShot()
+        applyLooks()
+    }
+
+    private fun takeDouble() = shoot {
+        val person = _unfinished.value.photos.firstOrNull()
+        if (person == null) {
+            val cutout = cutOut()
+            _unfinished.value = UnfinishedShot(listOf(capture()), listOfNotNull(cutout))
+            applyLooks()
+        } else {
+            val scene = capture()
+            discardUnfinished()
+            process { finish(shots.doubleExposure(person, scene)) }
+        }
+    }
+
+    /** Null khi máy không chạy được hiệu ứng lúc ngắm. Khi đó vẫn ghép được, chỉ là không thấy trước. */
+    private suspend fun cutOut(): Cutout? = effects?.let { shots.cutOut(it, _state.value.quarterTurn) }
+
+    private fun takeTrail() = shoot {
+        val effects = effects ?: throw IllegalStateException("Live effects are needed for trails")
+        try {
+            val trail = shots.trail(effects, _state.value.quarterTurn) { _burst.value = it }
+            finish(trail)
+        } finally {
+            _burst.value = 0f
+        }
+    }
+
+    private fun startStacking() {
+        val effects = effects ?: return _state.update { it.copy(error = R.string.error_effects) }
+        effects.startStacking(_state.value.modes.stacking)
+        _state.update { it.copy(stacking = true, error = null, shots = it.shots + 1) }
+    }
+
+    private fun finishStacking() {
+        val effects = effects ?: return
+        _state.update { it.copy(stacking = false) }
+        shoot { finish(shots.finishStacking(effects, _state.value.quarterTurn)) }
+    }
+
+    private suspend fun capture(): Uri = session.capture(
+        location = lastLocation,
+        onStarted = { _state.update { it.copy(shots = it.shots + 1) } },
+    )
+
+    /** Ảnh cuối cùng của một lần bấm máy. */
+    private fun finish(photo: Uri) {
+        _state.update { it.copy(lastPhoto = photo, lastIsVideo = false) }
+        if (_state.value.settings.stampOnCapture) saveStampedCopy(photo)
+    }
+
+    /** Một lần bấm máy. Nút chụp khóa lại cho tới khi [work] xong. */
+    private fun shoot(work: suspend () -> Unit) {
         if (!_state.value.ready || _state.value.capturing) return
         _state.update { it.copy(capturing = true, error = null) }
         viewModelScope.launch {
-            try {
-                val uri = session.capture(
-                    location = lastLocation,
-                    onStarted = { _state.update { it.copy(shots = it.shots + 1) } },
-                )
-                _state.update { it.copy(lastPhoto = uri) }
-                if (_state.value.settings.stampOnCapture) saveStampedCopy(uri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Cannot save photo", e)
-                _state.update { it.copy(error = R.string.error_capture) }
-            } finally {
-                _state.update { it.copy(capturing = false) }
-            }
+            guarded(R.string.error_capture, work)
+            _state.update { it.copy(capturing = false) }
+        }
+    }
+
+    /** Phần xử lý chậm sau khi chụp. Không khóa nút chụp, nên chụp tiếp được ngay. */
+    private fun process(work: suspend () -> Unit) {
+        _state.update { it.copy(processing = it.processing + 1) }
+        viewModelScope.launch {
+            guarded(R.string.error_process, work)
+            _state.update { it.copy(processing = it.processing - 1) }
+        }
+    }
+
+    private suspend fun guarded(@StringRes message: Int, work: suspend () -> Unit) {
+        try {
+            work()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: NobodyFoundException) {
+            Log.i(TAG, "Nobody in the picture", e)
+            _state.update { it.copy(error = R.string.error_nobody) }
+        } catch (e: Exception) {
+            Log.e(TAG, "Cannot save photo", e)
+            _state.update { it.copy(error = message) }
+        } catch (e: OutOfMemoryError) {
+            Log.e(TAG, "Not enough memory for the photo", e)
+            _state.update { it.copy(error = message) }
         }
     }
 
@@ -541,8 +871,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 watchScene(state)
                 stagePerson(person, seen, frame?.aspectRatio ?: _photo.value.aspectRatio, now)
                 face = person?.head?.let { faceOnPreview(it, frame, mirrored = state.lens == Lens.FRONT) }
-                if (state.ready) followFace(now)
-                if (state.ready && state.autoShutter && !state.capturing && state.countdown == 0) {
+                if (state.ready && _manual.value.focusDiopters == null) followFace(now)
+                if (state.ready && state.modes.guides && state.autoShutter && !state.capturing && state.countdown == 0) {
                     // Đã chọn dáng thì phải đúng cả dáng mới tự chụp.
                     val posed = _poseChoice.value.picked == null || _poseProgress.value?.matched == true
                     val stage = _stage.value
@@ -572,6 +902,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         _stage.value = null
         _guidance.value = Guidance.None
         _autoProgress.value = 0f
+        // Camera đóng theo màn hình, nên dừng ngay để video kịp ghi xong.
+        video.stop()
+        _state.update { it.copy(stacking = false) }
         resetControls()
     }
 
@@ -604,10 +937,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     fun onDeviceOrientation(degrees: Int) {
         val turn = quarterTurn(degrees) ?: return
         session.setQuarterTurn(turn)
+        effects?.quarterTurn = turn
         _state.update { it.copy(quarterTurn = turn) }
     }
 
-    override fun onCleared() = analyzer.close()
+    override fun onCleared() {
+        effects?.close()
+        studio.close()
+        analyzer.close()
+    }
 
     private companion object {
         const val TAG = "CamX"
@@ -625,5 +963,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         const val LOCATION_INTERVAL_MILLIS = 60_000L
         const val FOCUS_TIMEOUT_MILLIS = 5_000L
         const val BRIGHTEN_EV = 1f
+        const val MAX_CLONES = 5
     }
 }

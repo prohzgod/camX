@@ -53,6 +53,18 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     @Volatile
     var sceneWanted = false
 
+    private val _histogram = MutableStateFlow<Histogram?>(null)
+
+    /** Biểu đồ sáng tối của khung hình, vài lần mỗi giây. Chỉ có khi [histogramWanted]. */
+    val histogram: StateFlow<Histogram?> = _histogram.asStateFlow()
+
+    @Volatile
+    var histogramWanted = false
+        set(value) {
+            field = value
+            if (!value) _histogram.value = null
+        }
+
     /**
      * Nhận người trong từng khung hình đưa qua [offer], kèm mặt nạ. Chạy trên luồng của MediaPipe.
      * Landmarks rỗng và mask null nếu không có ai.
@@ -69,6 +81,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     private val upright = UprightBitmap()
     private var lastTimestampMillis = 0L
     private var lastSceneNanos = 0L
+    private var lastHistogramNanos = 0L
 
     @Volatile
     private var lastOfferedNanos = 0L
@@ -179,6 +192,10 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val detector = detector ?: return
         val bitmap = upright.rotate(source, uprightDegrees)
         val brightness = BrightnessMap.from(bitmap)
+        if (histogramWanted && arrivedAt - lastHistogramNanos >= HISTOGRAM_EVERY_NANOS) {
+            lastHistogramNanos = arrivedAt
+            _histogram.value = Histogram.from(bitmap)
+        }
         val photoToPreviewDegrees = toPreviewDegrees.mod(360)
         val scene = if (sceneWanted && arrivedAt - lastSceneNanos >= SCENE_EVERY_NANOS) {
             lastSceneNanos = arrivedAt
@@ -343,6 +360,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
 
         /** Cảnh không cử động, nên khoảng ba lần mỗi giây là đủ theo kịp tay người xoay máy. */
         const val SCENE_EVERY_NANOS = 300_000_000L
+        const val HISTOGRAM_EVERY_NANOS = 150_000_000L
         const val STUCK_AFTER_NANOS = 2_000_000_000L
         const val PUBLISH_EVERY_NANOS = 2_000_000_000L
     }

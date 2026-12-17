@@ -137,6 +137,7 @@ internal object SliderText {
  * Thanh trượt tô màu từ [fillFrom] tới giá trị hiện tại. Chạm vào con số để về [rest].
  *
  * @param onChange gọi liên tục khi đang kéo. @param onDone gọi một lần khi thả tay.
+ * @param name tên cho trình đọc màn hình, khi [label] để trống vì chật chỗ.
  * @param track màu của rãnh, dùng cho thanh chọn sắc độ. Null là tô theo chủ đề.
  */
 @Composable
@@ -152,11 +153,12 @@ internal fun EditorSlider(
     text: String = SliderText.signed(value),
     labelWidth: Dp = 92.dp,
     track: Brush? = null,
+    name: String = label,
 ) {
     val theme = LocalAppTheme.current
     val currentOnChange by rememberUpdatedState(onChange)
     val currentOnDone by rememberUpdatedState(onDone)
-    val resetLabel = stringResource(R.string.reset_value, label)
+    val resetLabel = stringResource(R.string.reset_value, name)
 
     fun snapped(raw: Float): Float {
         val span = range.endInclusive - range.start
@@ -180,7 +182,7 @@ internal fun EditorSlider(
                 .weight(1f)
                 .height(44.dp)
                 .semantics {
-                    contentDescription = label
+                    contentDescription = name
                     stateDescription = text
                     progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(range), range)
                     setProgress { target ->
