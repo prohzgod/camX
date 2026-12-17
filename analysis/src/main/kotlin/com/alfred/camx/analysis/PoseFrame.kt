@@ -18,6 +18,17 @@ class PoseFrame(
     internal val detectedAtNanos: Long,
 )
 
+/** Người trong một khung hình đưa qua [PoseAnalyzer.offer], để vẽ hiệu ứng lên đúng khung đó. */
+class PersonFrame(
+    /** Giờ của khung hình, đúng như nơi gọi đã đưa vào. */
+    val sensorNanos: Long,
+    /** Trong ảnh đã xoay cho người đứng thẳng, cùng chiều với [mask]. */
+    val landmarks: List<PoseLandmark>,
+    val mask: PersonMask?,
+    /** Góc xoay để [landmarks] và [mask] khớp lại với khung hình đã đưa vào. */
+    val photoToPreviewDegrees: Int,
+)
+
 /** Vị trí các khớp trong [PoseFrame.landmarks]. */
 object PoseJoint {
     const val NOSE = 0

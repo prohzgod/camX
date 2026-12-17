@@ -75,6 +75,14 @@ androidComponents {
         }
         variant.sources.assets?.addGeneratedSourceDirectory(model, VerifiedDownload::outputDirectory)
 
+        // 478 điểm trên mặt, để làm đẹp và trang điểm. Cũng của Google, giấy phép Apache 2.0.
+        val faceModel = tasks.register<VerifiedDownload>("downloadFaceModel$suffix") {
+            url = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+            sha256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+            fileName = "face_landmarker.task"
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(faceModel, VerifiedDownload::outputDirectory)
+
         // Ảnh mẫu trong bộ test của MediaPipe, chỉ nằm trong APK test.
         variant.nestedComponents.filterIsInstance<DeviceTest>().forEach { test ->
             val photo = tasks.register<VerifiedDownload>("downloadPosePhoto${test.name.replaceFirstChar(Char::uppercase)}") {

@@ -10,6 +10,9 @@ class OpenedCamera internal constructor(
     /** Khoảng chỉnh sáng theo EV, 0..0 nếu máy không hỗ trợ. */
     val exposureRange: ClosedFloatingPointRange<Float>,
     val hasFlash: Boolean,
+    val manual: ManualRange,
+    /** Có chống rung khi quay video. */
+    val stabilizes: Boolean,
 )
 
 enum class FlashMode(internal val value: Int) {

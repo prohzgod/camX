@@ -1,0 +1,212 @@
+package com.alfred.camx.effects
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.alfred.camx.analysis.FaceDetector
+import com.alfred.camx.analysis.PersonFinder
+import com.alfred.camx.analysis.PersonMask
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
+
+/** Những gì tìm thấy trong một ảnh đã chụp. Dùng lại được cho tới khi đổi ảnh, dù có đổi kiểu bao nhiêu lần. */
+class PhotoPeople internal constructor(
+    val mask: PersonMask?,
+    internal val faces: List<FaceMaps>,
+) {
+    val hasPerson: Boolean get() = mask != null
+    val hasFace: Boolean get() = faces.isNotEmpty()
+}
+
+/**
+ * Làm đẹp và ghép ảnh đã chụp, dùng cùng các shader với lúc ngắm nên ảnh lưu giống những gì đã thấy.
+ *
+ * Mọi việc chạy lần lượt trên một luồng riêng. Ảnh gốc không bị sửa.
+ */
+class PhotoStudio(context: Context) : AutoCloseable {
+    private val context = context.applicationContext
+    private val executor = Executors.newSingleThreadExecutor { Thread(it, "photo-studio") }
+    private val dispatcher = executor.asCoroutineDispatcher()
+
+    private var egl: Egl? = null
+    private var openedGl: Gl? = null
+    private var personFinder: PersonFinder? = null
+    private var faceDetector: FaceDetector? = null
+
+    private val gl: Gl
+        get() = openedGl ?: run {
+            egl = Egl()
+            Gl(context).also { openedGl = it }
+        }
+
+    /** Tìm người và mặt. @param withFaces bỏ qua khi không cần tới mặt, cho nhanh. */
+    suspend fun look(photo: Bitmap, withFaces: Boolean = true): PhotoPeople = work { find(photo, withFaces) }
+
+    /** Vẽ [look] lên ảnh. Trả về chính [photo] nếu không có gì để làm. */
+    suspend fun render(photo: Bitmap, people: PhotoPeople, look: Look): Bitmap = work {
+        if (look.isOff) return@work photo
+        session(STILL_SAMPLES) { renderer ->
+            val frame = texture(photo)
+            val bytes = people.mask?.toBytes(0, mirrored = false)
+            val mask = bytes?.let { gl.uploadMask(it.width, it.height, it.bytes).also(::own) }
+            val faces = people.faces.map { PlacedFace(it.mesh, FaceLayers(gl, it)) }
+            try {
+                val image = renderer.render(frame, mask, bytes?.let(::standingIn) ?: Standing.NOBODY, faces, look)
+                read(image, renderer)
+            } finally {
+                faces.forEach { it.layers.release() }
+            }
+        }
+    }
+
+    /**
+     * Ghép những người ở các ảnh sau vào ảnh đầu tiên. Nền lệch nhau vì rung tay thì tự chỉnh lại.
+     *
+     * @param photos đọc từng ảnh một, vì nhiều ảnh lớn cùng lúc sẽ hết bộ nhớ.
+     */
+    suspend fun clones(photos: List<() -> Bitmap>): Bitmap = work {
+        val first = photos.first()()
+        val background = grayOf(first, find(first, withFaces = false).mask)
+        session(0) { renderer ->
+            var image = texture(first)
+            photos.drop(1).forEachIndexed { index, open ->
+                val photo = open()
+                val mask = find(photo, withFaces = false).mask ?: return@forEachIndexed
+                val shift = findShift(background, grayOf(photo, mask))
+                image = paste(renderer, image, photo, mask, 1f, shift, "clone${index % 2}")
+            }
+            read(image, renderer)
+        }
+    }
+
+    /** Các khung chụp liên tiếp thành bóng mờ theo sau, khung cuối cùng rõ nét. */
+    suspend fun trail(frames: List<Bitmap>): Bitmap = work {
+        val last = frames.last()
+        val lastMask = find(last, withFaces = false).mask ?: return@work last
+        val background = grayOf(last, lastMask)
+        session(0) { renderer ->
+            var image = texture(last)
+            var step = 0
+            frames.dropLast(1).forEachIndexed { index, frame ->
+                val mask = find(frame, withFaces = false).mask ?: return@forEachIndexed
+                val amount = 0.15f + 0.5f * (index + 1) / frames.size
+                image = paste(renderer, image, frame, mask, amount, findShift(background, grayOf(frame, mask)), "trail${step++ % 2}")
+            }
+            read(paste(renderer, image, last, lastMask, 1f, Shift(0f, 0f), "trail${step % 2}"), renderer)
+        }
+    }
+
+    /** Cảnh [scene] hiện ra bên trong bóng người của [person]. */
+    suspend fun doubleExposure(person: Bitmap, mask: PersonMask, scene: Bitmap): Bitmap = work {
+        session(0) { renderer ->
+            val image = texture(scene)
+            val bytes = mask.toBytes(0, mirrored = false)
+            val maskTexture = gl.uploadMask(bytes.width, bytes.height, bytes.bytes).also(::own)
+            val personTexture = texture(person)
+            val edge = matte(renderer, personTexture, maskTexture)
+            val out = renderer.layer("double", image.width, image.height)
+            gl.draw("double", out, "image" to image, "person" to personTexture, "mask" to edge) { matrix4("place", Gl.IDENTITY) }
+            gl.read(out)
+        }
+    }
+
+    /** @param amount 0 là không thấy người được dán, 1 là rõ hoàn toàn. */
+    private fun paste(
+        renderer: LookRenderer, image: Texture, photo: Bitmap, mask: PersonMask, amount: Float, shift: Shift, name: String,
+    ): Texture {
+        val bytes = mask.toBytes(0, mirrored = false)
+        val coarse = gl.uploadMask(bytes.width, bytes.height, bytes.bytes)
+        val person = gl.upload(photo.readable())
+        val edge = matte(renderer, person, coarse)
+        val out = renderer.layer(name, image.width, image.height)
+        val place = Gl.IDENTITY.copyOf().apply { this[12] = shift.x; this[13] = shift.y }
+        gl.draw("paste", out, "image" to image, "person" to person, "mask" to edge) {
+            matrix4("place", place)
+            set("amount", amount)
+        }
+        gl.delete(coarse)
+        gl.delete(person)
+        return out.texture
+    }
+
+    private fun matte(renderer: LookRenderer, photo: Texture, mask: Texture): Texture {
+        val out = renderer.layer("edge", photo.width / 2, photo.height / 2)
+        gl.draw("matte", out, "image" to photo, "mask" to mask, "before" to mask) {
+            set("cell", 1.3f / mask.width, 1.3f / mask.height)
+            set("keep", 0f)
+        }
+        return out.texture
+    }
+
+    private fun find(photo: Bitmap, withFaces: Boolean): PhotoPeople {
+        val finder = personFinder ?: PersonFinder(context).also { personFinder = it }
+        val mask = finder.find(photo.shrunk(640)).mask
+        if (!withFaces) return PhotoPeople(mask, emptyList())
+        val detector = faceDetector ?: FaceDetector(context, live = false, maxFaces = 5).also { faceDetector = it }
+        // Mặt ở xa rất nhỏ, nên cần ảnh lớn hơn lúc tìm người.
+        val small = photo.shrunk(1280)
+        val aspect = small.width.toFloat() / small.height
+        val faces = detector.detect(small).map { drawFaceMaps(it, aspect, skinTone(small, it), longSide = 640) }
+        return PhotoPeople(mask, faces)
+    }
+
+    /** Giữ các ảnh trên GPU của một lần làm việc, để trả lại hết kể cả khi giữa chừng bị lỗi. */
+    private inner class Session {
+        val owned = ArrayList<Texture>()
+
+        fun own(texture: Texture) {
+            owned += texture
+        }
+
+        fun texture(bitmap: Bitmap): Texture = gl.upload(bitmap.readable()).also(::own)
+
+        fun read(image: Texture, renderer: LookRenderer): Bitmap {
+            val out = renderer.layer("out", image.width, image.height)
+            gl.draw("copy", out, "image" to image) { matrix4("place", Gl.IDENTITY) }
+            return gl.read(out)
+        }
+    }
+
+    private fun <T> session(samples: Int, work: Session.(LookRenderer) -> T): T {
+        val session = Session()
+        val renderer = LookRenderer(gl, samples)
+        try {
+            return session.work(renderer)
+        } finally {
+            session.owned.forEach(gl::delete)
+            renderer.release()
+        }
+    }
+
+    private suspend fun <T> work(block: () -> T): T = withContext(dispatcher) {
+        try {
+            block()
+        } catch (e: OutOfMemoryError) {
+            throw IllegalStateException("Photo is too large for this phone", e)
+        }
+    }
+
+    override fun close() {
+        executor.execute {
+            runCatching { personFinder?.close() }
+            runCatching { faceDetector?.close() }
+            runCatching { egl?.close() }
+        }
+        executor.shutdown()
+    }
+
+    private companion object {
+        const val STILL_SAMPLES = 110
+    }
+}
+
+private fun Bitmap.shrunk(longSide: Int): Bitmap {
+    val scale = longSide.toFloat() / maxOf(width, height)
+    val source = readable()
+    if (scale >= 1f) return source
+    return Bitmap.createScaledBitmap(source, (width * scale).toInt(), (height * scale).toInt(), true).readable()
+}
+
+/** MediaPipe và OpenGL chỉ đọc được ảnh thường, 8 bit mỗi kênh. */
+private fun Bitmap.readable(): Bitmap =
+    if (config == Bitmap.Config.ARGB_8888) this else copy(Bitmap.Config.ARGB_8888, false)

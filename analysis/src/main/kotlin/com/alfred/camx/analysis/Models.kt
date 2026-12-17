@@ -6,22 +6,23 @@ import java.nio.ByteBuffer
 import java.nio.channels.Channels
 
 /**
- * Model nhận diện dáng, đọc vào bộ nhớ một lần rồi dùng chung cho tới khi app tắt.
+ * Các model, mỗi cái đọc vào bộ nhớ một lần rồi dùng chung cho tới khi app tắt.
  *
  * Không đưa đường dẫn cho MediaPipe tự mở, vì mỗi lần mở nó ghi đè file trong cache. Nếu lúc đó một model khác còn
  * đang đọc chính file đó thì cả app bị văng (SIGBUS). MediaPipe cũng không chép lại bộ nhớ này, nên không được giải phóng.
  */
-internal object PoseModel {
-    private const val ASSET = "pose_landmarker_lite.task"
-    private var loaded: ByteBuffer? = null
+internal object Models {
+    const val POSE = "pose_landmarker_lite.task"
+    const val FACE = "face_landmarker.task"
+    private val loaded = HashMap<String, ByteBuffer>()
 
     @Synchronized
-    fun load(context: Context): ByteBuffer = loaded ?: read(context).also { loaded = it }
+    fun load(context: Context, asset: String): ByteBuffer = loaded.getOrPut(asset) { read(context, asset) }
 
     /** SharedMemory luôn bắt đầu ở đầu trang bộ nhớ, đúng như khi ánh xạ từ file. Bộ nhớ trực tiếp thì không chắc. */
-    private fun read(context: Context): ByteBuffer = context.assets.openFd(ASSET).use { asset ->
+    private fun read(context: Context, name: String): ByteBuffer = context.assets.openFd(name).use { asset ->
         val size = Math.toIntExact(asset.length)
-        SharedMemory.create("pose-model", size).use { memory ->
+        SharedMemory.create(name, size).use { memory ->
             val buffer = memory.mapReadWrite()
             asset.createInputStream().use { input ->
                 val channel = Channels.newChannel(input)

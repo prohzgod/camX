@@ -53,6 +53,13 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     @Volatile
     var sceneWanted = false
 
+    /**
+     * Nhận người trong từng khung hình đưa qua [offer], kèm mặt nạ. Chạy trên luồng của MediaPipe.
+     * Landmarks rỗng và mask null nếu không có ai.
+     */
+    @Volatile
+    var onPerson: ((PersonFrame) -> Unit)? = null
+
     private val _status = MutableStateFlow<AnalysisStatus>(AnalysisStatus.Starting)
     val status: StateFlow<AnalysisStatus> = _status.asStateFlow()
 
@@ -62,6 +69,9 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     private val upright = UprightBitmap()
     private var lastTimestampMillis = 0L
     private var lastSceneNanos = 0L
+
+    @Volatile
+    private var lastOfferedNanos = 0L
 
     @Volatile
     private var onGpu = false
@@ -91,6 +101,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         pending.set(null)
         tracker.reset()
         lastPublishedNanos = 0
+        lastOfferedNanos = 0
         _pose.value = null
         _scene.value = null
         _status.value = AnalysisStatus.Starting
@@ -106,17 +117,47 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         image.use(::analyzeFrame)
     }
 
+    /** Khung hình lúc này có được nhận không, hỏi trước để khỏi đọc ảnh từ GPU một cách vô ích. */
+    fun wantsFrame(sensorNanos: Long): Boolean {
+        val fps = analysisFps(thermalStatus) * 2
+        return fps > 0 && !isBusy() && sensorNanos - lastOfferedNanos >= 1_000_000_000L / fps - 10_000_000L
+    }
+
+    /**
+     * Phân tích một khung hình lấy từ GPU thay vì từ CameraX, rồi báo kết quả qua [pose], [scene] và [onPerson].
+     *
+     * @param bitmap cùng chiều với preview, không lật gương. Không được sửa nữa sau khi gọi.
+     * @param uprightDegrees góc xoay thuận chiều kim đồng hồ để người trong ảnh đứng thẳng.
+     */
+    fun offer(bitmap: Bitmap, uprightDegrees: Int, sensorNanos: Long) {
+        lastOfferedNanos = sensorNanos
+        if (executor.isShutdown) return
+        executor.execute {
+            val arrivedAt = System.nanoTime()
+            when {
+                analysisFps(thermalStatus) == 0 -> rest()
+                isBusy() -> Unit
+                detector == null -> openDetector()
+                else -> submit(bitmap, uprightDegrees, -uprightDegrees, sensorNanos, arrivedAt, wantsMask = true)
+            }
+        }
+    }
+
+    private fun rest() {
+        _pose.value = null
+        _status.value = AnalysisStatus.Overheated
+        onPerson?.invoke(PersonFrame(0, emptyList(), null, 0))
+    }
+
     private fun analyzeFrame(frame: ImageProxy) {
         val arrivedAt = System.nanoTime()
         val fps = analysisFps(thermalStatus)
         if (fps == 0) {
-            _pose.value = null
-            _status.value = AnalysisStatus.Overheated
+            rest()
             return
         }
         val sensorNanos = frame.imageInfo.timestamp
         if (isBusy() || !pacer.accept(sensorNanos, fps)) return
-        val detector = detector
         if (detector == null) {
             // Mở model mất tới vài giây, lúc xong thì khung hình này đã cũ.
             openDetector()
@@ -124,9 +165,21 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         }
 
         val rotation = frame.imageInfo.rotationDegrees
-        val bitmap = upright.rotate(frame.copyToBuffer(), rotation)
+        submit(frame.copyToBuffer(), rotation, previewRotationDegrees - rotation, sensorNanos, arrivedAt, wantsMask = false)
+    }
+
+    private fun submit(
+        source: Bitmap,
+        uprightDegrees: Int,
+        toPreviewDegrees: Int,
+        sensorNanos: Long,
+        arrivedAt: Long,
+        wantsMask: Boolean,
+    ) {
+        val detector = detector ?: return
+        val bitmap = upright.rotate(source, uprightDegrees)
         val brightness = BrightnessMap.from(bitmap)
-        val photoToPreviewDegrees = (previewRotationDegrees - rotation).mod(360)
+        val photoToPreviewDegrees = toPreviewDegrees.mod(360)
         val scene = if (sceneWanted && arrivedAt - lastSceneNanos >= SCENE_EVERY_NANOS) {
             lastSceneNanos = arrivedAt
             SceneImage.from(bitmap)
@@ -145,6 +198,8 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 aspectRatio = bitmap.width.toFloat() / bitmap.height,
                 brightness = brightness,
                 scene = scene,
+                sensorNanos = sensorNanos,
+                wantsMask = wantsMask,
             ),
         )
         try {
@@ -184,8 +239,11 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
                 detectedAtNanos = now,
             )
         }
+        val mask = if (landmarks.isNotEmpty() && (frame.scene != null || frame.wantsMask)) readMask() else null
+        if (frame.wantsMask) {
+            onPerson?.invoke(PersonFrame(frame.sensorNanos, landmarks, mask, frame.photoToPreviewDegrees))
+        }
         if (frame.scene != null) {
-            val mask = if (landmarks.isEmpty()) null else readMask()
             _scene.value = SceneFrame(frame.scene, frame.photoToPreviewDegrees, landmarks, mask)
         }
         if (now - lastPublishedNanos >= PUBLISH_EVERY_NANOS) {
@@ -276,6 +334,8 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val aspectRatio: Float,
         val brightness: BrightnessMap,
         val scene: SceneImage?,
+        val sensorNanos: Long,
+        val wantsMask: Boolean,
     )
 
     private companion object {

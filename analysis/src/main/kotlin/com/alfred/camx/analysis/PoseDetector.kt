@@ -33,7 +33,7 @@ internal class PoseDetector(
         PoseLandmarker.PoseLandmarkerOptions.builder()
             .setBaseOptions(
                 BaseOptions.builder()
-                    .setModelAssetBuffer(PoseModel.load(context))
+                    .setModelAssetBuffer(Models.load(context, Models.POSE))
                     .setDelegate(if (useGpu) Delegate.GPU else Delegate.CPU)
                     .build(),
             )
@@ -65,7 +65,7 @@ internal class PoseDetector(
 }
 
 /** Mặt nạ của MediaPipe to bằng ảnh đầu vào, mỗi pixel một số thực. Lấy thưa ra cho nhẹ. */
-private fun MPImage.toMask(): PersonMask {
+internal fun MPImage.toMask(): PersonMask {
     val numbers = ByteBufferExtractor.extract(this).order(ByteOrder.nativeOrder()).asFloatBuffer()
     val step = (maxOf(width, height) / PersonMask.LONG_SIDE).coerceAtLeast(1)
     val columns = width / step
