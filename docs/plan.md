@@ -1,6 +1,6 @@
 # Kế hoạch CamX
 
-Cập nhật 16/12/2026
+Cập nhật 17/12/2026
 
 ## Mục tiêu và quyết định đã chốt
 
@@ -23,11 +23,12 @@ Bản đầu tập trung vào một việc: chụp chân dung một người, g�
 
 | Có trong bản đầu | Để sau |
 | --- | --- |
-| Ảnh một người, camera trước và sau | Ảnh đôi, ảnh nhóm, video |
+| Ảnh một người, camera trước và sau | Ảnh đôi, ảnh nhóm |
 | 5 luật bố cục: nghiêng máy, cắt khớp, khoảng trống trên đầu, vị trí chủ thể, ngược sáng | Đường dẫn, đối xứng, bố cục ảnh phong cảnh |
 | 200 dáng mẫu, lọc theo cỡ khung và tư thế | Trên 1.000 dáng, người dùng tự đóng góp |
 | Người dùng tự chọn loại cảnh | Model tự nhận cảnh |
-| Hậu kỳ: xoay thẳng, cắt, sáng và màu, bộ lọc LUT | Xóa vật thể, làm đẹp da, RAW |
+| Hậu kỳ: xoay thẳng, cắt, sáng và màu, bộ lọc LUT | Xóa vật thể |
+| Video, chân dung, làm đẹp, chế độ sáng tạo và chuyên nghiệp, thêm ở bản 1.0.0 theo yêu cầu | 8K, thanh kéo độ K |
 | Chạy offline hoàn toàn | Gợi ý bằng model trên cloud, NPU, iOS |
 
 Mỗi lúc app chỉ hiện **một** gợi ý. Thứ tự ưu tiên: cắt vào khớp, nghiêng máy, ngược sáng, vị trí chủ thể, rồi mới tới dáng.
@@ -73,6 +74,7 @@ Mọi khung hình được xử lý trên máy và không gửi đi đâu. App k
 | `:app` | Màn hình camera, chỉnh ảnh, cài đặt | Kotlin, Compose |
 | `:camera` | Cấu hình CameraX, chụp, lưu ảnh | Kotlin |
 | `:analysis` | Chạy MediaPipe, điều tiết nhịp theo nhiệt, đo độ trễ | Kotlin |
+| `:effects` | Xóa phông, làm đẹp, trang điểm và hiệu ứng trên GPU, cho cả lúc ngắm, quay và ảnh đã chụp | Kotlin, OpenGL ES 3 |
 | `:guidance` | Luật bố cục, so khớp dáng, chọn gợi ý | Kotlin |
 | `:poses` | File dáng mẫu và bộ đọc | Kotlin |
 | `:imaging` | Cầu nối JNI tới lõi hậu kỳ | Kotlin, Rust |
@@ -145,6 +147,22 @@ Bốn kiểu lưới cảnh nào cũng dùng được, nên luôn xếp sau các
 
 Thuật toán được chỉnh trên khoảng 190 ảnh, gồm ảnh kiến trúc, hành lang, phong cảnh, biển và ảnh phản chiếu dựng thêm. Các ảnh đó không nằm trong repo. Chỗ còn yếu: mặt nước gợn mạnh, đường dẫn cong như lối mòn hay bờ biển, và tường sọc có người đứng trước.
 
+## Hiệu ứng, chân dung và video
+
+Mỗi hiệu ứng là một shader OpenGL ES 3 trong `effects/src/main/assets/shaders`. Lúc ngắm, lúc quay và ảnh lưu dùng chung shader và chung bộ số `PortraitLook`, nên ảnh lưu giống những gì đã thấy.
+
+| Vấn đề | Cách làm |
+| --- | --- |
+| Không làm chậm chế độ chụp ảnh thường | Bước hiệu ứng chỉ được gắn vào camera khi chế độ đang chọn cần tới nó |
+| Phông và son dính đúng vào người đang cử động | Model nhận đúng khung hình sẽ hiện ra. Khung hình được giữ lại hai nhịp, khoảng 70 ms, để chờ kết quả |
+| Viền tóc và vai | Mặt nạ của model chỉ vài trăm ô, nên được kéo về đúng chỗ ảnh đổi màu trước khi dùng |
+| Chụp cận hay lem nền quanh đầu | Người chiếm hơn 20% khung hình thì ghép thêm kết quả của model Selfie Segmentation (250 KB). Đứng xa thì không, vì model đó hay mất chân |
+| Da không bị như nhựa | Tách chi tiết nhỏ (lỗ chân lông) và chi tiết lớn (mụn, thâm), chỉ ép phần lớn. Bỏ qua chỗ không có màu da |
+| Ảnh đã chụp | Giữ ảnh gốc, lưu thêm bản đã xử lý. Tìm lại người và mặt trên ảnh thật chứ không dùng kết quả lúc ngắm |
+| Máy không chạy nổi | Tự tắt hiệu ứng lúc ngắm, ảnh vẫn được xử lý sau khi chụp. Video tự lùi về mức thấp hơn |
+
+Khuôn mặt dùng thêm model MediaPipe Face Landmarker (3,6 MB), chạy bằng CPU và chỉ khi có làm đẹp hoặc trang điểm. Hiệu ứng lúc quay tính ở 1080p trở xuống; 4K và 2K chỉ dùng khi không vẽ gì lên hình.
+
 ## Hậu kỳ bằng Rust
 
 Rust nhận ảnh đã chụp và công thức chỉnh, rồi trả về ảnh mới. Ảnh gốc luôn được giữ nguyên, nên người dùng có thể chỉnh lại bất cứ lúc nào.
@@ -210,6 +228,7 @@ Rủi ro lớn nhất là gợi ý đúng kỹ thuật nhưng ảnh không đẹ
 - [ ] Bỏ tên hãng máy ảnh và tên phim khỏi bộ lọc (`like` và tên nhóm trong `BuiltInLook.kt`), vì đó là nhãn hiệu của hãng khác
 - [ ] Chụp thử gợi ý dáng với ít nhất 5 người, chỉnh ngưỡng khớp trong `PoseCoach` theo kết quả
 - [ ] Đo thời gian xuất ảnh 12 MP trên hai máy thật
+- [ ] Đo số khung hình mỗi giây và nhiệt độ khi quay 1080p có xóa phông, trên hai máy thật
 - [ ] Ký bằng khóa riêng, không dùng khóa công khai của bản cài thử
 
 ### Commit đầu tiên khi có repo

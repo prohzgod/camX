@@ -13,6 +13,7 @@ class People(val landmarks: List<List<PoseLandmark>>, val mask: PersonMask?)
 
 /** Tìm người trong ảnh tĩnh. Tạo, gọi và đóng trên cùng một luồng. */
 class PersonFinder(context: Context, maxPeople: Int = 5) : AutoCloseable {
+    private val closeUp = CloseUpMask(context)
     private val landmarker = PoseLandmarker.createFromOptions(
         context,
         PoseLandmarker.PoseLandmarkerOptions.builder()
@@ -38,8 +39,11 @@ class PersonFinder(context: Context, maxPeople: Int = 5) : AutoCloseable {
         val people = result.landmarks().map { person ->
             person.map { PoseLandmark(it.x(), it.y(), it.visibility().orElse(0f)) }
         }
-        return People(people, merged)
+        return People(people, merged?.let { closeUp.refine(bitmap, it) })
     }
 
-    override fun close() = landmarker.close()
+    override fun close() {
+        landmarker.close()
+        closeUp.close()
+    }
 }

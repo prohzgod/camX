@@ -53,7 +53,7 @@ private val SPEEDS = listOf(4, 8, 15, 30)
 fun ModeStrip(selected: CaptureMode, enabled: Boolean, onSelect: (CaptureMode) -> Unit, modifier: Modifier = Modifier) {
     val theme = LocalAppTheme.current
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp).selectableGroup(),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp).selectableGroup(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -63,7 +63,7 @@ fun ModeStrip(selected: CaptureMode, enabled: Boolean, onSelect: (CaptureMode) -
                 modifier = Modifier
                     .heightIn(min = 36.dp)
                     .selectable(chosen, enabled = enabled, role = Role.Tab) { onSelect(mode) }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -250,7 +250,7 @@ private fun PanelHint(text: String, modifier: Modifier) {
         color = LocalAppTheme.current.onBody.copy(alpha = 0.8f),
         style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center,
-        maxLines = 2,
+        maxLines = 3,
         modifier = modifier,
     )
 }

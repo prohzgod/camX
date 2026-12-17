@@ -15,8 +15,8 @@ android {
         applicationId = "com.alfred.camx"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 10
-        versionName = "0.9.0"
+        versionCode = 11
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Bài nào treo thì báo hỏng kèm chỗ đang đứng, thay vì giữ máy ảo tới hết giờ.
         testInstrumentationRunnerArguments["timeout_msec"] = "120000"
@@ -54,7 +54,7 @@ android {
     }
     androidResources {
         // Để MediaPipe đọc thẳng model từ APK, không phải giải nén ra bộ nhớ.
-        noCompress += "task"
+        noCompress += listOf("task", "tflite")
     }
     buildFeatures {
         compose = true

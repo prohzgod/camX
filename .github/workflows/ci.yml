@@ -107,6 +107,7 @@ jobs:
             screenshot.png
             camera.png
             editor-*.png
+            mode-*.png
           if-no-files-found: ignore
       - name: Report failed tests
         if: failure()

@@ -3,7 +3,12 @@ package com.alfred.camx.effects
 /** Nền phía sau người. */
 enum class Backdrop { NONE, SOFT, DISC, SWIRL, WALL }
 
-enum class PortraitLight { NATURAL, STAGE, RIM, SUNSET, MONO }
+enum class PortraitLight {
+    NATURAL, STAGE, RIM, SUNSET, MONO;
+
+    /** Chiếu sáng riêng người, nên phải biết người ở đâu. */
+    val needsPerson: Boolean get() = this == STAGE || this == RIM
+}
 
 /** Một màu trang điểm. @param color 0xRRGGBB. @param amount 0 là không đánh, 1 là đậm nhất. */
 data class Tint(val color: Int, val amount: Float = 0f)
@@ -27,7 +32,7 @@ data class PortraitLook(
 
     /** Cần biết chỗ nào là người. */
     val needsMask: Boolean
-        get() = blursBackdrop || backdrop == Backdrop.WALL || light == PortraitLight.STAGE || light == PortraitLight.RIM
+        get() = blursBackdrop || backdrop == Backdrop.WALL || light.needsPerson
     val isOff: Boolean get() = !touchesFace && !needsMask && light == PortraitLight.NATURAL
 
     companion object {
