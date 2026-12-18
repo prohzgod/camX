@@ -3,8 +3,10 @@
 App camera Android gợi ý dáng và bố cục ngay trên khung hình đang xem, kèm chỉnh sửa ảnh. Xử lý hoàn toàn trên máy,
 không cần mạng.
 
-**Bản 1.0:** chụp ảnh có gợi ý bố cục và dáng; chân dung với xóa phông, làm đẹp và trang điểm; quay video tới 4K, quay
-chậm, quay nhanh; tám chế độ sáng tạo; chế độ chuyên nghiệp có RAW; chỉnh ảnh với 40 bộ lọc và dấu CamX.
+**Bản 1.1:** chụp ảnh có gợi ý bố cục và dáng; chân dung với xóa phông, làm đẹp và trang điểm; quay video tới 4K, quay
+chậm, quay nhanh, quay hai camera; photobooth nhiều tấm có đạo cụ, phông và ảnh động; chụp đêm; mười hai chế độ sáng
+tạo (thêm xóa người qua lại, ảnh nhóm, chụp giống ảnh mẫu, mỗi ngày một tấm); giơ tay để chụp; remote bằng điện thoại
+thứ hai qua Bluetooth; chế độ chuyên nghiệp có RAW; chỉnh ảnh với 40 bộ lọc và dấu CamX.
 Lộ trình đầy đủ: [docs/plan.md](docs/plan.md).
 
 ## Cần cài

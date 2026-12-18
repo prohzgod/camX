@@ -28,7 +28,7 @@ Bản đầu tập trung vào một việc: chụp chân dung một người, g�
 | 200 dáng mẫu, lọc theo cỡ khung và tư thế | Trên 1.000 dáng, người dùng tự đóng góp |
 | Người dùng tự chọn loại cảnh | Model tự nhận cảnh |
 | Hậu kỳ: xoay thẳng, cắt, sáng và màu, bộ lọc LUT | Xóa vật thể |
-| Video, chân dung, làm đẹp, chế độ sáng tạo và chuyên nghiệp, thêm ở bản 1.0.0 theo yêu cầu | 8K, thanh kéo độ K |
+| Video, chân dung, làm đẹp, chế độ sáng tạo và chuyên nghiệp, thêm ở bản 1.0.0 theo yêu cầu. Photobooth, chụp đêm, remote và các kiểu chụp nhiều tấm ở bản 1.1.0 | 8K, thanh kéo độ K |
 | Chạy offline hoàn toàn | Gợi ý bằng model trên cloud, NPU, iOS |
 
 Mỗi lúc app chỉ hiện **một** gợi ý. Thứ tự ưu tiên: cắt vào khớp, nghiêng máy, ngược sáng, vị trí chủ thể, rồi mới tới dáng.
@@ -162,6 +162,23 @@ Mỗi hiệu ứng là một shader OpenGL ES 3 trong `effects/src/main/assets/s
 | Máy không chạy nổi | Tự tắt hiệu ứng lúc ngắm, ảnh vẫn được xử lý sau khi chụp. Video tự lùi về mức thấp hơn |
 
 Khuôn mặt dùng thêm model MediaPipe Face Landmarker (3,6 MB), chạy bằng CPU và chỉ khi có làm đẹp hoặc trang điểm. Hiệu ứng lúc quay tính ở 1080p trở xuống; 4K và 2K chỉ dùng khi không vẽ gì lên hình.
+
+## Photobooth và chụp nhiều tấm (bản 1.1)
+
+| Tính năng | Cách làm |
+| --- | --- |
+| Photobooth | Chụp từng tấm vào bộ nhớ ở 2400 px, vẽ phông, đạo cụ và tông bằng chung shader với lúc ngắm, rồi xếp lên tờ 300 dpi theo `planSheet`. Ô ảnh cắt quanh khuôn mặt |
+| Không ai nhắm mắt | Face Landmarker trả thêm điểm chớp mắt. Lúc ngắm đợi tối đa 1,5 giây cho mọi người mở mắt; ảnh đã chụp có ai nhắm thì chụp lại tấm đó, tối đa hai lần |
+| Boomerang | Giữ 10 khung cuối trước lúc bấm từ khung ngắm, ở 480 px. Video ghi bằng MediaCodec, không cần thư viện ngoài |
+| Đạo cụ | Vẽ tay bằng Canvas theo mắt, mũi, trán; không dùng nhân vật có bản quyền |
+| Chụp đêm | Ưu tiên chế độ đêm của hãng qua CameraX Extensions; không có thì chụp 6 tấm và lấy trung bình sau khi căn |
+| Xóa người qua lại | 6 tấm cách nhau 400 ms, căn rồi lấy trung vị từng điểm ảnh |
+| Ảnh nhóm | 5 tấm cách nhau 250 ms; mặt nào nhắm mắt thì dán mặt mở mắt của cùng người từ tấm khác, có viền mờ |
+| Chụp giống ảnh mẫu | Ảnh mẫu qua bộ chọn ảnh của hệ thống (không cần quyền đọc ảnh). Pose Landmarker lấy dáng, thành dáng để so khớp như dáng trong thư viện |
+| Mỗi ngày một tấm | Chỉ nhớ địa chỉ ảnh. Video căn theo hai mắt để mặt không nhảy |
+| Giơ tay để chụp | Cổ tay cao hơn mắt một khoảng bằng 0,15 thân, giữ 600 ms; nghỉ 6 giây giữa hai lần |
+| Remote | Bluetooth RFCOMM, không dùng Wi-Fi vì sẽ cần quyền Internet. Khung hình JPEG 400 px, tối đa 8 khung mỗi giây |
+| Quay hai camera | CameraX concurrent camera và CompositionSettings, camera phụ ở góc trên. Chỉ khi máy báo làm được |
 
 ## Hậu kỳ bằng Rust
 
