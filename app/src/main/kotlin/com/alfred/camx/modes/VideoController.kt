@@ -54,14 +54,15 @@ class VideoController(
                     _state.update { it?.copy(started = true) }
                 }
                 is RecordingEvent.Progress -> _state.update { it?.copy(seconds = (event.durationNanos / 1_000_000_000).toInt()) }
+                // Báo kết quả trước khi xóa trạng thái quay, để ai thấy đã quay xong là thấy luôn video vừa lưu.
                 is RecordingEvent.Saved -> {
-                    end(effects)
                     onSaved(event.video)
+                    end(effects)
                 }
                 is RecordingEvent.Failed -> {
                     Log.e("CamX", "Recording failed", event.cause)
-                    end(effects)
                     onFailed()
+                    end(effects)
                 }
             }
         }
