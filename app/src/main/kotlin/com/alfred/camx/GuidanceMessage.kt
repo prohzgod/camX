@@ -176,6 +176,8 @@ private val Suggestion.text: Int
         Suggestion.LEANING_LEFT -> R.string.guide_leaning_left
         Suggestion.LEANING_RIGHT -> R.string.guide_leaning_right
         Suggestion.BACKLIT -> R.string.guide_backlit
+        Suggestion.LIGHT_FROM_LEFT -> R.string.guide_light_left
+        Suggestion.LIGHT_FROM_RIGHT -> R.string.guide_light_right
         Suggestion.TOO_MUCH_HEADROOM -> R.string.guide_too_much_headroom
         Suggestion.TURN_LEFT -> R.string.guide_turn_left
         Suggestion.TURN_RIGHT -> R.string.guide_turn_right

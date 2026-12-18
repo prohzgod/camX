@@ -5,9 +5,15 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.net.Uri
 import com.alfred.camx.PhotoFiles
+import com.alfred.camx.VideoFiles
+import com.alfred.camx.analysis.PoseLandmark
 import com.alfred.camx.analysis.PersonMask
 import com.alfred.camx.effects.Cutout
 import com.alfred.camx.effects.LiveEffects
+import com.alfred.camx.effects.Merge
+import com.alfred.camx.effects.VideoWriter
+import com.alfred.camx.effects.alignedToEyes
+import com.alfred.camx.effects.mergeBurst
 import com.alfred.camx.effects.Look
 import com.alfred.camx.effects.PhotoStudio
 import com.alfred.camx.effects.changes
@@ -79,6 +85,71 @@ class CreativeShots(context: Context, private val studio: PhotoStudio) {
         return save(studio.trail(upright), original = null)
     }
 
+    /**
+     * Chụp liền [count] tấm vào bộ nhớ.
+     *
+     * @param onShot phần đã chụp, 0..1.
+     */
+    suspend fun burst(count: Int, gapMillis: Long, capture: suspend () -> Bitmap, onShot: (Float) -> Unit): List<Bitmap> {
+        val frames = ArrayList<Bitmap>(count)
+        repeat(count) { index ->
+            frames += capture()
+            onShot((index + 1f) / count)
+            if (index < count - 1) delay(gapMillis)
+        }
+        return frames
+    }
+
+    /** Gộp kiểu trung vị: người đi ngang qua biến mất, cảnh đứng yên còn lại. */
+    suspend fun cleanPlate(frames: List<Bitmap>): Uri = save(mergeBurst(frames, Merge.MEDIAN), original = null)
+
+    /** Gộp kiểu trung bình cho ảnh tối đỡ nhiễu. */
+    suspend fun night(frames: List<Bitmap>): Uri = save(mergeBurst(frames, Merge.MEAN), original = null)
+
+    suspend fun bestTake(frames: List<Bitmap>): Uri {
+        if (studio.faces(frames.first()).isEmpty()) throw NobodyFoundException()
+        return save(studio.bestTake(frames), original = null)
+    }
+
+    /** Ảnh vừa đủ để hiện mờ trên khung ngắm. */
+    suspend fun thumbnail(photo: Uri): Bitmap = open(photo, THUMBNAIL_SIDE)
+
+    /** Ảnh mẫu và dáng của người trong đó, nếu có. */
+    suspend fun reference(photo: Uri): Pair<Bitmap, List<PoseLandmark>?> {
+        val image = open(photo, REFERENCE_SIDE)
+        return image to studio.pose(image)
+    }
+
+    /**
+     * Ghép các ảnh "mỗi ngày một tấm" thành video, hai mắt luôn ở một chỗ.
+     *
+     * @return video, và những ảnh còn mở được.
+     */
+    suspend fun dailyVideo(photos: List<Uri>, videos: VideoFiles, writer: VideoWriter): Pair<Uri, List<Uri>> {
+        val usable = photos.filter { runCatching { withContext(Dispatchers.IO) { files.readInfo(it) } }.isSuccess }
+        if (usable.isEmpty()) throw IOException("No daily photos left")
+        // Ít ảnh thì mỗi ảnh đứng lâu hơn, để video không ngắn tới mức chưa kịp xem.
+        val hold = (DAILY_MIN_FRAMES / usable.size).coerceIn(1, DAILY_FPS)
+        var current = -1
+        var frame: Bitmap? = null
+        val video = videos.save { output ->
+            writer.write(output, DAILY_WIDTH, DAILY_HEIGHT, DAILY_FPS, usable.size * hold) { index ->
+                val photo = index / hold
+                if (photo != current) {
+                    current = photo
+                    frame?.recycle()
+                    frame = kotlinx.coroutines.runBlocking {
+                        val image = open(usable[photo], DAILY_HEIGHT * 2)
+                        val face = studio.faces(image).maxByOrNull { it.x(454) - it.x(234) }
+                        alignedToEyes(image, face, DAILY_WIDTH, DAILY_HEIGHT).also { image.recycle() }
+                    }
+                }
+                checkNotNull(frame)
+            }
+        }
+        return video to usable
+    }
+
     suspend fun finishStacking(effects: LiveEffects, turn: Int): Uri {
         val image = effects.finishStacking() ?: throw IOException("Nothing was stacked")
         return save(image.turned(turn), original = null)
@@ -92,6 +163,12 @@ class CreativeShots(context: Context, private val studio: PhotoStudio) {
         const val JOIN_SIDE = 3200
         const val TRAIL_FRAMES = 8
         const val TRAIL_EVERY_MILLIS = 170L
+        const val REFERENCE_SIDE = 1600
+        const val THUMBNAIL_SIDE = 1440
+        const val DAILY_WIDTH = 720
+        const val DAILY_HEIGHT = 960
+        const val DAILY_FPS = 8
+        const val DAILY_MIN_FRAMES = 40
     }
 }
 

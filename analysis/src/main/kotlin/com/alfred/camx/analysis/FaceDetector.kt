@@ -27,6 +27,7 @@ class FaceDetector(context: Context, private val live: Boolean, maxFaces: Int) :
             )
             .setRunningMode(if (live) RunningMode.VIDEO else RunningMode.IMAGE)
             .setNumFaces(maxFaces)
+            .setOutputFaceBlendshapes(true)
             .build(),
     )
     private val upright = UprightBitmap()
@@ -44,13 +45,17 @@ class FaceDetector(context: Context, private val live: Boolean, maxFaces: Int) :
         } else {
             landmarker.detect(image)
         }
-        return result.faceLandmarks().map { face ->
+        val shapes = result.faceBlendshapes().orElse(null)
+        return result.faceLandmarks().mapIndexed { index, face ->
             val points = FloatArray(face.size * 2)
             face.forEachIndexed { i, point ->
                 points[i * 2] = point.x()
                 points[i * 2 + 1] = point.y()
             }
-            FaceMesh(points).oriented(-uprightDegrees, mirrored = false)
+            val blink = shapes?.getOrNull(index)
+                ?.filter { it.categoryName() == "eyeBlinkLeft" || it.categoryName() == "eyeBlinkRight" }
+                ?.maxOfOrNull { it.score() } ?: 0f
+            FaceMesh(points, blink).oriented(-uprightDegrees, mirrored = false)
         }
     }
 

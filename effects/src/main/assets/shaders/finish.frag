@@ -6,6 +6,7 @@ uniform vec2 size;
 uniform float blurred;
 uniform float miniature;
 uniform vec4 wall;
+uniform int pattern;
 uniform int light;
 uniform float amount;
 uniform float popColor;
@@ -20,7 +21,20 @@ void main() {
     }
     if (wall.a > 0.0) {
         float away = length((uv - vec2(0.5, 0.4)) * vec2(1.0, 1.1));
-        c = mix(wall.rgb * (1.12 - away * 0.85), c, m);
+        vec3 w = wall.rgb;
+        vec2 px = uv * size / size.y;
+        // Rèm: nếp gấp dọc. Kim tuyến: hạt lấp lánh. Chấm bi: chấm tròn xếp so le.
+        if (pattern == 1) w *= 0.74 + 0.26 * (0.5 + 0.5 * sin(px.x * 30.0 + sin(px.x * 7.0) * 2.0));
+        if (pattern == 2) {
+            float h = fract(sin(dot(floor(px * 90.0), vec2(12.9898, 78.233))) * 43758.5453);
+            w = w * (0.7 + 0.3 * fract(h * 7.0)) + vec3(1.0, 0.95, 0.8) * step(0.94, h) * 0.7;
+        }
+        if (pattern == 3) {
+            vec2 g = px * 12.0;
+            vec2 f = fract(g + vec2(0.5 * mod(floor(g.y), 2.0), 0.0)) - 0.5;
+            w = mix(w, vec3(1.0, 0.97, 0.92), 1.0 - smoothstep(0.17, 0.21, length(f)));
+        }
+        c = mix(w * (pattern == 0 ? 1.12 - away * 0.85 : 1.0 - away * 0.3), c, m);
     }
     if (light == 1) c = mix(c, mix(c * 0.04, c * (1.27 - 0.25 * uv.x), m), amount);
     if (light == 2) {

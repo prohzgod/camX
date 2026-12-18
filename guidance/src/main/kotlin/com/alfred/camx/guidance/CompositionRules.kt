@@ -11,7 +11,7 @@ fun checkComposition(scene: Scene): Set<Suggestion> = buildSet {
     addIfNotNull(checkLegs(person))
     addIfNotNull(checkHeadroom(person))
     if (!scene.staged) addIfNotNull(checkPosition(person, scene.frontCamera))
-    if (isBacklit(scene, person)) add(Suggestion.BACKLIT)
+    if (isBacklit(scene, person)) add(Suggestion.BACKLIT) else addIfNotNull(checkSideLight(scene, person))
 }
 
 private fun MutableSet<Suggestion>.addIfNotNull(suggestion: Suggestion?) {
@@ -88,6 +88,25 @@ private fun checkPosition(person: Person, frontCamera: Boolean): Suggestion? {
         else -> null
     }
 }
+
+/**
+ * Một nửa mặt sáng gấp ba nửa kia, tức chênh hơn 1,5 stop. Chỉ xét khi mặt đủ to để chia đôi trên lưới độ sáng.
+ * Gợi ý xoay mặt về phía sáng, để ánh sáng phủ đều cả hai má.
+ */
+private fun checkSideLight(scene: Scene, person: Person): Suggestion? {
+    val head = person.head ?: return null
+    if (head.height < MIN_HEAD_FOR_LIGHT) return null
+    val brightness = scene.brightness ?: return null
+    val left = brightness.average { x, y -> x < head.centerX && person.onFace(head, x, y) } ?: return null
+    val right = brightness.average { x, y -> x >= head.centerX && person.onFace(head, x, y) } ?: return null
+    val bright = maxOf(left, right)
+    if (bright < 0.03f || bright < 3 * minOf(left, right)) return null
+    // Màn hình camera trước lật như soi gương.
+    val fromLeft = (left > right) != scene.frontCamera
+    return if (fromLeft) Suggestion.LIGHT_FROM_LEFT else Suggestion.LIGHT_FROM_RIGHT
+}
+
+private const val MIN_HEAD_FOR_LIGHT = 0.12f
 
 /**
  * Mặt tối hẳn trong khi nền sáng. Cần cả hai điều kiện, và chênh ít nhất 2 stop, để không nhầm da sẫm

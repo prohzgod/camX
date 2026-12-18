@@ -3,7 +3,7 @@ package com.alfred.camx.camera
 import androidx.camera.core.ImageCapture
 
 /** Khả năng của camera vừa mở, khác nhau theo từng máy. */
-class OpenedCamera internal constructor(
+data class OpenedCamera internal constructor(
     /** Góc xoay theo chiều kim đồng hồ từ ảnh của cảm biến sang preview, khi giao diện khóa dọc. */
     val previewRotationDegrees: Int,
     val zoomRange: ClosedFloatingPointRange<Float>,
@@ -13,6 +13,8 @@ class OpenedCamera internal constructor(
     val manual: ManualRange,
     /** Có chống rung khi quay video. */
     val stabilizes: Boolean,
+    /** Đang dùng chế độ chụp đêm của hãng máy. */
+    val night: Boolean = false,
 )
 
 enum class FlashMode(internal val value: Int) {

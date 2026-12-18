@@ -11,6 +11,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
@@ -103,7 +104,7 @@ class ModesTest {
     fun everyModeOpensWithoutErrors() {
         for (mode in CaptureMode.entries) {
             val name = compose.activity.getString(mode.label)
-            compose.onNode(hasText(name) and isSelectable()).performClick()
+            compose.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
             compose.waitForIdle()
             waitUntilReady()
             compose.onNode(hasText(name) and isSelectable()).assertIsSelected()

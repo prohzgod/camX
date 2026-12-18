@@ -44,12 +44,16 @@ data class VideoChoice(val quality: VideoQuality, val fps: List<Int>)
  * @param effect vẽ lại từng khung hình. Có nó thì bộ phân tích không nhận khung từ camera nữa, mà từ chính hiệu ứng.
  * @param raw lưu thêm file DNG bên cạnh ảnh JPEG.
  * @param largePreview khung ngắm to hơn màn hình cần, cho những chế độ lấy ảnh ngay từ khung ngắm.
+ * @param night dùng chế độ chụp đêm của hãng máy nếu có. Khi đó không có bộ phân tích và hiệu ứng.
+ * @param dual quay cùng lúc camera trước và sau, camera kia nằm ở góc. Chỉ dùng với [video].
  */
 class CameraSetup(
     val video: VideoSpec? = null,
     val effect: CameraEffect? = null,
     val raw: Boolean = false,
     val largePreview: Boolean = false,
+    val night: Boolean = false,
+    val dual: Boolean = false,
 )
 
 enum class WhiteBalance(internal val mode: Int) {

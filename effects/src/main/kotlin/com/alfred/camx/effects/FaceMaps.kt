@@ -26,7 +26,11 @@ internal class FaceMaps(
     val light: Bitmap,
     /** Màu da trung bình, để làm đều màu mà không đổi tông da của người đó. */
     val tone: FloatArray,
-)
+    /** Đạo cụ vẽ quanh mặt này, nếu có. */
+    val props: PropMap? = null,
+) {
+    fun withProps(props: PropMap?) = FaceMaps(mesh, box, base, eyes, light, tone, props)
+}
 
 /**
  * @param aspect chiều rộng chia chiều cao của khung hình có [face].
@@ -191,4 +195,21 @@ internal fun skinTone(photo: Bitmap, face: FaceMesh): FloatArray {
         }
     }
     return if (count == 0) floatArrayOf(0.8f, 0.62f, 0.52f) else FloatArray(3) { sum[it] / count }
+}
+
+/** Mặt nạ trắng theo đường viền mặt, mờ dần ở mép, cỡ [width] x [height]. */
+internal fun faceMask(face: FaceMesh, width: Int, height: Int): Bitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap).apply { drawColor(Color.BLACK) }
+    val points = FacePoint.OVAL.map { PointF(face.x(it) * width, face.y(it) * height) }
+    val center = mean(points)
+    // Thu vào một chút để mép dán nằm trong mặt, không dính tóc hay nền của tấm kia.
+    val inside = points.map { mix(center, it, 0.9f) }
+    val faceWidth = hypot(face.x(454) - face.x(234), (face.y(454) - face.y(234)) * height / width) * width
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        maskFilter = BlurMaskFilter((faceWidth * 0.06f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+    }
+    canvas.drawPath(closed(inside), paint)
+    return bitmap
 }

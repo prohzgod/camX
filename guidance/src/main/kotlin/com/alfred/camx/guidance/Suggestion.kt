@@ -9,6 +9,10 @@ enum class Suggestion {
     LEANING_LEFT,
     LEANING_RIGHT,
     BACKLIT,
+
+    /** Một bên mặt tối hẳn. Nguồn sáng ở bên này của màn hình, đã tính cả camera trước. */
+    LIGHT_FROM_LEFT,
+    LIGHT_FROM_RIGHT,
     TOO_MUCH_HEADROOM,
 
     /** Xoay máy theo hướng của người cầm máy, đã tính cả camera trước. */

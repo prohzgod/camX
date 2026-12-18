@@ -22,6 +22,10 @@ data class CameraSettings(
     val stampOnCapture: Boolean = false,
     /** Khung xương và bảng số đo, dành cho lúc thử nghiệm. */
     val measurements: Boolean = false,
+    /** Giơ tay lên quá đầu để bắt đầu hẹn giờ chụp hoặc quay. */
+    val gesture: Boolean = false,
+    /** Chờ một điện thoại khác nối vào qua Bluetooth để làm remote. */
+    val remote: Boolean = false,
 )
 
 class CameraSettingsStore(context: Context) {
@@ -42,6 +46,9 @@ class CameraSettingsStore(context: Context) {
             saveLocation = preferences.getBoolean(SAVE_LOCATION, defaults.saveLocation),
             stampOnCapture = preferences.getBoolean(STAMP_ON_CAPTURE, defaults.stampOnCapture),
             measurements = preferences.getBoolean(MEASUREMENTS, defaults.measurements),
+            gesture = preferences.getBoolean(GESTURE, defaults.gesture),
+            // Remote phải bật lại mỗi lần, để máy không âm thầm chờ ai nối vào.
+            remote = false,
         )
     }
 
@@ -57,6 +64,7 @@ class CameraSettingsStore(context: Context) {
         putBoolean(SAVE_LOCATION, settings.saveLocation)
         putBoolean(STAMP_ON_CAPTURE, settings.stampOnCapture)
         putBoolean(MEASUREMENTS, settings.measurements)
+        putBoolean(GESTURE, settings.gesture)
     }
 
     private companion object {
@@ -71,5 +79,6 @@ class CameraSettingsStore(context: Context) {
         const val SAVE_LOCATION = "save_location"
         const val STAMP_ON_CAPTURE = "stamp_on_capture"
         const val MEASUREMENTS = "measurements"
+        const val GESTURE = "gesture"
     }
 }

@@ -6,6 +6,8 @@ import com.alfred.camx.camera.VideoQuality
 import com.alfred.camx.effects.Filter
 import com.alfred.camx.effects.Framing
 import com.alfred.camx.modes.CaptureMode
+import com.alfred.camx.modes.BoothTrigger
+import com.alfred.camx.modes.BoothOptions
 import com.alfred.camx.modes.Creative
 import com.alfred.camx.modes.Looks
 import com.alfred.camx.modes.ModeState
@@ -108,7 +110,48 @@ class CameraPlanTest {
         assertFalse(plan(Creative.CLONE, films = true).films)
         assertTrue(plan(Creative.MINIATURE, films = true).films)
         assertEquals(Filter.PLANET, plan(Creative.PLANET).photoLook(Looks()).filter)
-        assertTrue(Creative.entries.all { plan(it).plan(Lens.BACK).effects })
+        val stills = setOf(Creative.CLEAN_PLATE, Creative.GROUP, Creative.COPY, Creative.DAILY)
+        assertTrue((Creative.entries - stills).all { plan(it).plan(Lens.BACK).effects })
+        // Chụp nhiều tấm thật hay chỉ hiện ảnh mờ thì không cần vẽ gì lên khung ngắm.
+        assertTrue(stills.none { plan(it).plan(Lens.BACK).effects })
+        assertTrue(plan(Creative.COPY).guides)
+    }
+
+    @Test
+    fun `photobooth luon ve len khung ngam va chi goi y dang khi doi dung dang`() {
+        val timer = ModeState(mode = CaptureMode.BOOTH)
+        assertTrue(timer.plan(Lens.FRONT).effects)
+        assertFalse(timer.guides)
+        assertTrue(timer.liveSettings(Looks(), emptyList(), null).watchEyes)
+        val posed = timer.copy(booth = BoothOptions(trigger = BoothTrigger.POSE))
+        assertTrue(posed.guides)
+    }
+
+    @Test
+    fun `chup dem chi khi o che do anh va tat goi y`() {
+        val night = ModeState(mode = CaptureMode.PHOTO, night = true)
+        assertTrue(night.plan(Lens.BACK).night)
+        assertFalse(night.guides)
+        assertFalse(night.copy(mode = CaptureMode.PORTRAIT).plan(Lens.BACK).night)
+    }
+
+    @Test
+    fun `quay hai camera chi khi may lam duoc`() {
+        val wanted = ModeState(mode = CaptureMode.VIDEO, video = VideoOptions(dual = true))
+        assertFalse(wanted.plan(Lens.BACK).dual)
+        val able = wanted.copy(abilities = VideoAbilities(dual = true))
+        assertTrue(able.plan(Lens.BACK).dual)
+        assertFalse(able.plan(Lens.BACK).effects)
+        assertFalse(able.copy(video = VideoOptions(dual = true, style = VideoStyle.LAPSE)).plan(Lens.BACK).dual)
+    }
+
+    @Test
+    fun `cu chi va remote can thay nguoi ca khi quay thuong`() {
+        val video = ModeState(mode = CaptureMode.VIDEO)
+        assertFalse(video.plan(Lens.BACK).effects)
+        val watched = video.copy(watchesPeople = true)
+        assertTrue(watched.plan(Lens.BACK).effects)
+        assertTrue(watched.liveSettings(Looks(), emptyList(), null).analyzes)
     }
 
     @Test

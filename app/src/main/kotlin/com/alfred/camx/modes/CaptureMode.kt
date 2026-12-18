@@ -25,6 +25,7 @@ enum class CaptureMode(@get:StringRes val label: Int) {
     VIDEO(R.string.mode_video),
     PHOTO(R.string.mode_photo),
     PORTRAIT(R.string.mode_portrait),
+    BOOTH(R.string.mode_booth),
 }
 
 /**
@@ -45,6 +46,10 @@ enum class Creative(
     TRAIL(R.string.creative_trail, R.string.creative_trail_hint),
     MINIATURE(R.string.creative_miniature, R.string.creative_miniature_hint, Filter.MINIATURE, films = true),
     PLANET(R.string.creative_planet, R.string.creative_planet_hint, Filter.PLANET),
+    CLEAN_PLATE(R.string.creative_clean, R.string.creative_clean_hint),
+    GROUP(R.string.creative_group, R.string.creative_group_hint),
+    COPY(R.string.creative_copy, R.string.creative_copy_hint),
+    DAILY(R.string.creative_daily, R.string.creative_daily_hint),
 }
 
 enum class VideoStyle(@get:StringRes val label: Int) {
@@ -62,6 +67,8 @@ data class VideoOptions(
     val stabilized: Boolean = true,
     val sound: Boolean = true,
     val followPerson: Boolean = false,
+    /** Quay cả camera trước và sau cùng lúc. */
+    val dual: Boolean = false,
 )
 
 data class ProOptions(
@@ -74,7 +81,12 @@ data class ProOptions(
 }
 
 /** Những cách quay camera này làm được, rỗng khi chưa hỏi xong. */
-data class VideoAbilities(val normal: List<VideoChoice> = emptyList(), val slow: List<VideoChoice> = emptyList())
+data class VideoAbilities(
+    val normal: List<VideoChoice> = emptyList(),
+    val slow: List<VideoChoice> = emptyList(),
+    /** Quay được camera trước và sau cùng lúc. */
+    val dual: Boolean = false,
+)
 
 data class ModeState(
     val mode: CaptureMode = CaptureMode.PHOTO,
@@ -91,12 +103,26 @@ data class ModeState(
     val pro: ProOptions = ProOptions(),
     /** GPU của máy này không chạy nổi hiệu ứng lúc ngắm. Ảnh vẫn được xử lý sau khi chụp. */
     val effectsBroken: Boolean = false,
+    /** Chụp đêm trong chế độ Ảnh. */
+    val night: Boolean = false,
+    /** Null khi chưa hỏi máy. */
+    val nightNative: Boolean? = null,
+    val booth: BoothOptions = BoothOptions(),
+    /** Cử chỉ giơ tay hoặc remote đang bật, nên phải luôn thấy người kể cả khi chế độ này không cần. */
+    val watchesPeople: Boolean = false,
 ) {
     val films: Boolean
         get() = mode == CaptureMode.VIDEO || (mode == CaptureMode.CREATIVE && (creative == Creative.DOLLY || (creative.films && creativeFilms)))
 
     /** Các gợi ý dáng và bố cục chỉ có ích khi chụp ảnh bình thường. */
-    val guides: Boolean get() = mode == CaptureMode.PHOTO || mode == CaptureMode.PORTRAIT || mode == CaptureMode.PRO
+    val guides: Boolean
+        get() = when (mode) {
+            CaptureMode.PHOTO -> !night
+            CaptureMode.PORTRAIT, CaptureMode.PRO -> true
+            CaptureMode.CREATIVE -> creative == Creative.COPY
+            CaptureMode.BOOTH -> booth.trigger == BoothTrigger.POSE
+            CaptureMode.VIDEO -> false
+        }
 }
 
 /** Camera phải được mở thế nào. Khác đi thì phải mở lại, nên chỉ chứa những gì thật sự cần mở lại. */
@@ -106,15 +132,20 @@ data class CameraPlan(
     val effects: Boolean = false,
     val raw: Boolean = false,
     val largePreview: Boolean = false,
+    val night: Boolean = false,
+    val dual: Boolean = false,
 )
 
 fun ModeState.plan(lens: Lens): CameraPlan {
     val wantsEffects = when (mode) {
         CaptureMode.PHOTO -> lightBeauty
-        CaptureMode.PORTRAIT, CaptureMode.CREATIVE -> true
+        CaptureMode.PORTRAIT, CaptureMode.BOOTH -> true
+        // Những kiểu chụp nhiều tấm thật thì không cần vẽ gì lên khung ngắm.
+        CaptureMode.CREATIVE -> creative !in setOf(Creative.CLEAN_PLATE, Creative.GROUP, Creative.COPY, Creative.DAILY)
         CaptureMode.PRO -> pro.drawsAids
         // Quay chậm chạy ở chế độ riêng của camera, không chèn được gì vào giữa.
-        CaptureMode.VIDEO -> video.style == VideoStyle.LAPSE || (video.style == VideoStyle.NORMAL && (videoLook || video.followPerson))
+        CaptureMode.VIDEO -> !dualVideo &&
+            (video.style == VideoStyle.LAPSE || (video.style == VideoStyle.NORMAL && (videoLook || video.followPerson || watchesPeople)))
     }
     val effects = wantsEffects && !effectsBroken
     return CameraPlan(
@@ -123,12 +154,18 @@ fun ModeState.plan(lens: Lens): CameraPlan {
         effects = effects,
         raw = mode == CaptureMode.PRO && pro.raw,
         largePreview = mode == CaptureMode.CREATIVE && (creative == Creative.LIGHT || creative == Creative.TRAIL),
+        night = mode == CaptureMode.PHOTO && night,
+        dual = dualVideo,
     )
 }
 
+/** Quay hai camera chỉ khi máy làm được và đang ở chế độ quay thường. */
+val ModeState.dualVideo: Boolean
+    get() = mode == CaptureMode.VIDEO && video.dual && abilities.dual && video.style == VideoStyle.NORMAL
+
 /** Hiệu ứng được tính ở 1080p, nên quay cao hơn chỉ tốn pin mà không nét hơn. Quay nhanh không vẽ gì thì giữ nguyên. */
 private fun ModeState.videoSpec(effects: Boolean): VideoSpec {
-    if (mode == CaptureMode.CREATIVE) return VideoSpec(limited(VideoQuality.FHD, abilities.normal), 30)
+    if (mode == CaptureMode.CREATIVE || dualVideo) return VideoSpec(limited(VideoQuality.FHD, abilities.normal), 30)
     if (video.style == VideoStyle.SLOW) {
         val choice = abilities.slow.firstOrNull { it.quality == video.quality } ?: abilities.slow.lastOrNull()
         if (choice != null) {
@@ -166,11 +203,16 @@ fun ModeState.photoLook(looks: Looks): Look = when (mode) {
     CaptureMode.PHOTO -> if (lightBeauty) Look(Looks.LIGHT_BEAUTY) else Look()
     CaptureMode.PORTRAIT -> Look(looks.portrait)
     CaptureMode.CREATIVE -> Look(filter = creative.filter)
+    CaptureMode.BOOTH -> booth.look()
     CaptureMode.VIDEO, CaptureMode.PRO -> Look()
 }
 
 /** Việc phải làm với từng khung hình lúc ngắm. */
-fun ModeState.liveSettings(looks: Looks, ghosts: List<Cutout>, silhouette: Cutout?): LiveSettings = LiveSettings(
+fun ModeState.liveSettings(
+    looks: Looks,
+    ghosts: List<Cutout>,
+    silhouette: Cutout?,
+): LiveSettings = LiveSettings(
     look = if (mode == CaptureMode.VIDEO) Look(looks.video) else photoLook(looks),
     framing = when {
         mode == CaptureMode.VIDEO && video.followPerson -> Framing.FOLLOW
@@ -181,7 +223,8 @@ fun ModeState.liveSettings(looks: Looks, ghosts: List<Cutout>, silhouette: Cutou
     zebra = mode == CaptureMode.PRO && pro.zebra,
     ghosts = ghosts,
     silhouette = silhouette,
-    analyzes = guides,
+    analyzes = guides || watchesPeople,
+    watchEyes = mode == CaptureMode.BOOTH,
     maxShortSide = when {
         mode == CaptureMode.CREATIVE && !films -> 1440
         mode == CaptureMode.VIDEO && !videoLook && !video.followPerson -> 2160

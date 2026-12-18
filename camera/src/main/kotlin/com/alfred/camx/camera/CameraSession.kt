@@ -3,7 +3,10 @@ package com.alfred.camx.camera
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
+import android.graphics.Matrix
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
@@ -22,16 +25,23 @@ import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraInfo
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.CompositionSettings
+import androidx.camera.core.ConcurrentCamera
 import androidx.camera.core.DynamicRange
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.SessionConfig
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.SurfaceRequest
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -51,6 +61,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
@@ -73,6 +84,7 @@ class CameraSession(
 ) {
     private val context = context.applicationContext
     private val meteringExecutor = Executor { it.run() }
+    private val captureExecutor = Executors.newSingleThreadExecutor { Thread(it, "capture-decode") }
 
     private val _surfaceRequest = MutableStateFlow<SurfaceRequest?>(null)
 
@@ -123,7 +135,7 @@ class CameraSession(
     }
 
     private fun newImageCapture(setup: CameraSetup): ImageCapture = ImageCapture.Builder()
-        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+        .setCaptureMode(if (setup.night) ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY else ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
         .setResolutionSelector(
             ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO))
@@ -188,7 +200,14 @@ class CameraSession(
             imageCapture = null
             imageAnalysis = null
             videoCapture = null
-            val opened = if (video == null) {
+            val nightSelector = if (setup.night && video == null) nightSelector(provider, lens) else null
+            val opened = if (nightSelector != null) {
+                val capture = newImageCapture(setup).also { imageCapture = it }
+                provider.bindToLifecycle(owner, nightSelector, SessionConfig.Builder(preview, capture).build())
+            } else if (video != null && setup.dual) {
+                val capture = newVideoCapture(info, video).also { videoCapture = it }
+                bindDual(provider, owner, lens, preview, capture)
+            } else if (video == null) {
                 val capture = newImageCapture(setup).also { imageCapture = it }
                 val config = if (setup.effect == null) {
                     SessionConfig.Builder(preview, newImageAnalysis().also { imageAnalysis = it }, capture)
@@ -203,7 +222,136 @@ class CameraSession(
             this@CameraSession.preview = preview
             camera = opened
             frontFacing = lens == Lens.FRONT
-            describe(opened.cameraInfo, setup).also { if (video == null) setManual(ManualControls()) }
+            describe(opened.cameraInfo, setup).copy(night = nightSelector != null)
+                .also { if (video == null && nightSelector == null) setManual(ManualControls()) }
+        }
+    }
+
+    private var extensions: ExtensionsManager? = null
+
+    /** Null nếu hãng máy không làm chế độ đêm cho [lens]. */
+    private suspend fun nightSelector(provider: ProcessCameraProvider, lens: Lens): CameraSelector? {
+        val manager = extensions ?: try {
+            ExtensionsManager.getInstanceAsync(context, provider).await().also { extensions = it }
+        } catch (e: Exception) {
+            Log.w(TAG, "No camera extensions", e)
+            return null
+        }
+        if (!manager.isExtensionAvailable(lens.selector, ExtensionMode.NIGHT)) return null
+        return manager.getExtensionEnabledCameraSelector(lens.selector, ExtensionMode.NIGHT)
+    }
+
+    /** Máy có chế độ đêm riêng cho [lens]. */
+    suspend fun hasNightMode(lens: Lens): Boolean {
+        val provider = ProcessCameraProvider.awaitInstance(context)
+        return withContext(Dispatchers.Main.immediate) { nightSelector(provider, lens) != null }
+    }
+
+    /** Máy mở được camera trước và sau cùng lúc. */
+    suspend fun canFilmBothSides(): Boolean {
+        val provider = ProcessCameraProvider.awaitInstance(context)
+        return withContext(Dispatchers.Main.immediate) { bothSides(provider) != null }
+    }
+
+    private fun bothSides(provider: ProcessCameraProvider): Pair<CameraSelector, CameraSelector>? {
+        val pair = provider.availableConcurrentCameraInfos.firstOrNull { infos ->
+            infos.any { it.lensFacing == CameraSelector.LENS_FACING_BACK } &&
+                infos.any { it.lensFacing == CameraSelector.LENS_FACING_FRONT }
+        } ?: return null
+        return pair.first { it.lensFacing == CameraSelector.LENS_FACING_BACK }.cameraSelector to
+            pair.first { it.lensFacing == CameraSelector.LENS_FACING_FRONT }.cameraSelector
+    }
+
+    /** [lens] chiếm cả khung, camera kia nằm trong ô nhỏ ở góc trên bên phải. */
+    private fun bindDual(
+        provider: ProcessCameraProvider,
+        owner: LifecycleOwner,
+        lens: Lens,
+        preview: Preview,
+        capture: VideoCapture<Recorder>,
+    ): Camera {
+        val (back, front) = bothSides(provider) ?: throw IllegalArgumentException("No concurrent cameras")
+        val (main, inset) = if (lens == Lens.FRONT) front to back else back to front
+        val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(capture).build()
+        val full = CompositionSettings.Builder().setAlpha(1f).setOffset(0f, 0f).setScale(1f, 1f).build()
+        val corner = CompositionSettings.Builder()
+            .setAlpha(1f)
+            .setOffset(2 / 3f - 0.1f, -2 / 3f + 0.1f)
+            .setScale(1 / 3f, 1 / 3f)
+            .setRoundedCornerRatio(0.12f)
+            .setBorderWidthRatio(0.01f)
+            .setBorderColor(android.graphics.Color.WHITE)
+            .build()
+        val cameras = provider.bindToLifecycle(
+            listOf(
+                ConcurrentCamera.SingleCameraConfig(main, group, full, owner),
+                ConcurrentCamera.SingleCameraConfig(inset, group, corner, owner),
+            ),
+        )
+        return cameras.cameras.first()
+    }
+
+    /**
+     * Chụp và giữ ảnh trong bộ nhớ, không lưu file. Dùng cho những chế độ chụp nhiều tấm rồi ghép.
+     *
+     * @param maxSide thu nhỏ cho cạnh dài không quá chừng này, để nhiều tấm vẫn đủ bộ nhớ.
+     * @param screenFlash làm sáng màn hình thay đèn, chỉ dùng với camera trước.
+     * @return ảnh đã xoay đúng chiều, chưa lật gương.
+     */
+    suspend fun captureBitmap(maxSide: Int, screenFlash: ImageCapture.ScreenFlash?, onStarted: () -> Unit): Bitmap {
+        val imageCapture = checkNotNull(imageCapture) { "Camera is not open for photos" }
+        val useScreen = screenFlash != null && frontFacing
+        if (useScreen) {
+            imageCapture.screenFlash = screenFlash
+            imageCapture.flashMode = ImageCapture.FLASH_MODE_SCREEN
+        }
+        try {
+            return suspendCancellableCoroutine { continuation ->
+                imageCapture.takePicture(
+                    captureExecutor,
+                    object : ImageCapture.OnImageCapturedCallback() {
+                        override fun onCaptureStarted() = onStarted()
+
+                        override fun onCaptureSuccess(image: ImageProxy) {
+                            val result = runCatching { image.use { decode(it, maxSide) } }
+                            if (continuation.isActive) {
+                                result.fold(continuation::resume) { continuation.resumeWithException(it) }
+                            }
+                        }
+
+                        override fun onError(exception: ImageCaptureException) {
+                            if (continuation.isActive) continuation.resumeWithException(exception)
+                        }
+                    },
+                )
+            }
+        } finally {
+            if (useScreen) {
+                withContext(Dispatchers.Main.immediate) {
+                    imageCapture.flashMode = flash.value
+                    imageCapture.screenFlash = null
+                }
+            }
+        }
+    }
+
+    private fun decode(image: ImageProxy, maxSide: Int): Bitmap {
+        val buffer = image.planes[0].buffer
+        val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
+        var sample = 1
+        while (maxOf(image.width, image.height) / (sample * 2) >= maxSide) sample *= 2
+        val decoded = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })) {
+            "Cannot decode the photo"
+        }
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
+        val turn = image.imageInfo.rotationDegrees
+        if (turn == 0 && scale == 1f) return decoded
+        val matrix = Matrix().apply {
+            postScale(scale, scale)
+            postRotate(turn.toFloat())
+        }
+        return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also {
+            if (it !== decoded) decoded.recycle()
         }
     }
 

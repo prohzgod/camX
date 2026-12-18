@@ -1,5 +1,8 @@
 package com.alfred.camx
 
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
@@ -32,6 +35,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,8 +53,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alfred.camx.camera.FlashMode
 import com.alfred.camx.modes.CaptureMode
+import com.alfred.camx.remote.RemoteActivity
+import com.alfred.camx.remote.RemoteLink
+import com.alfred.camx.remote.granted
+import com.alfred.camx.remote.hostPermissions
 
 private val TIMERS = listOf(0, 3, 10)
 
@@ -102,6 +111,16 @@ fun TopBar(state: CameraUiState, viewModel: CameraViewModel, onOpenSettings: () 
             onClick = { viewModel.updateSettings { it.copy(grid = !it.grid) } },
         )
         if (state.modes.mode == CaptureMode.PHOTO) {
+            BarButton(
+                icon = R.drawable.ic_moon,
+                label = stringResource(R.string.night_mode),
+                active = state.modes.night,
+                quarterTurn = state.quarterTurn,
+                enabled = state.ready && !state.capturing,
+                onClick = { viewModel.changeModes { it.copy(night = !it.night) } },
+            )
+        }
+        if (state.modes.mode == CaptureMode.PHOTO && !state.modes.night) {
             BarButton(
                 icon = R.drawable.ic_sparkle,
                 label = stringResource(R.string.light_beauty),
@@ -210,6 +229,14 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
             Toggle(stringResource(R.string.volume_shutter), state.settings.volumeShutter) { on ->
                 viewModel.updateSettings { it.copy(volumeShutter = on) }
             }
+            Toggle(
+                title = stringResource(R.string.gesture_shutter),
+                checked = state.settings.gesture,
+                note = stringResource(R.string.gesture_shutter_note),
+            ) { on ->
+                viewModel.updateSettings { it.copy(gesture = on) }
+            }
+            RemoteToggle(viewModel, state.settings.remote) { on -> viewModel.updateSettings { it.copy(remote = on) } }
             SaveLocationToggle(state.settings.saveLocation) { on -> viewModel.updateSettings { it.copy(saveLocation = on) } }
             Toggle(
                 title = stringResource(R.string.stamp_on_capture),
@@ -228,6 +255,50 @@ fun QuickSettings(state: CameraUiState, viewModel: CameraViewModel, onDismiss: (
         }
     }
 }
+
+/** Máy này chờ một máy khác nối vào làm remote, hoặc tự làm remote cho máy khác. */
+@SuppressLint("MissingPermission")
+@Composable
+private fun RemoteToggle(viewModel: CameraViewModel, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val link by viewModel.remoteLink.collectAsStateWithLifecycle()
+    var denied by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+        denied = !context.granted(hostPermissions())
+        if (!denied) onChange(true)
+    }
+    val note = when {
+        denied -> stringResource(R.string.remote_denied)
+        !checked -> stringResource(R.string.remote_host_note)
+        else -> when (val current = link) {
+            is RemoteLink.Connected -> stringResource(R.string.remote_connected, current.name)
+            RemoteLink.Failed -> stringResource(R.string.remote_bluetooth_off)
+            else -> stringResource(R.string.remote_waiting)
+        }
+    }
+    Toggle(stringResource(R.string.remote_host), checked, note) { on ->
+        if (on && !context.granted(hostPermissions())) launcher.launch(hostPermissions()) else onChange(on)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (checked && link !is RemoteLink.Connected) {
+            // Máy chưa từng ghép đôi thì phải cho tìm thấy một lúc, máy kia mới thấy tên mà nối vào.
+            TextButton(
+                onClick = {
+                    val visible = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                        .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, DISCOVERABLE_SECONDS)
+                    runCatching { context.startActivity(visible) }
+                },
+            ) {
+                Text(stringResource(R.string.remote_make_visible))
+            }
+        }
+        TextButton(onClick = { context.startActivity(Intent(context, RemoteActivity::class.java)) }) {
+            Text(stringResource(R.string.remote_be_remote))
+        }
+    }
+}
+
+private const val DISCOVERABLE_SECONDS = 120
 
 /** Chỉ bật được khi đã có quyền vị trí. Chưa có thì xin ngay lúc bật. */
 @Composable

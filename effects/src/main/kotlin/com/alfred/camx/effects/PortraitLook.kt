@@ -21,6 +21,7 @@ data class PortraitLook(
     val backdrop: Backdrop = Backdrop.NONE,
     val blur: Float = 0.6f,
     val wall: Int = WALLS[0],
+    val wallPattern: WallPattern = WallPattern.PLAIN,
     val light: PortraitLight = PortraitLight.NATURAL,
     val lightAmount: Float = 0.7f,
     val skin: Skin = Skin(),
@@ -45,10 +46,24 @@ data class PortraitLook(
 enum class Filter { NONE, KEEP_PERSON_COLOR, MINIATURE, PLANET }
 
 /** Toàn bộ những gì làm thay đổi một khung hình. */
-data class Look(val portrait: PortraitLook = PortraitLook(), val filter: Filter = Filter.NONE) {
+data class Look(
+    val portrait: PortraitLook = PortraitLook(),
+    val filter: Filter = Filter.NONE,
+    val prop: Prop = Prop.NONE,
+    val tone: Tone = Tone.NONE,
+) {
     val needsMask: Boolean get() = portrait.needsMask || filter == Filter.KEEP_PERSON_COLOR
-    val isOff: Boolean get() = portrait.isOff && filter == Filter.NONE
+
+    /** Phải biết khuôn mặt ở đâu. */
+    val needsFaces: Boolean get() = portrait.touchesFace || prop != Prop.NONE
+    val isOff: Boolean get() = portrait.isOff && filter == Filter.NONE && prop == Prop.NONE && tone == Tone.NONE
 }
+
+/** Hoa văn của phông trơn. */
+enum class WallPattern { PLAIN, CURTAIN, GLITTER, DOTS }
+
+/** Tông màu phủ lên cả ảnh, như máy chụp ảnh lấy liền ở tiệm. */
+enum class Tone { NONE, MONO, FILM }
 
 data class Skin(val smooth: Float = 0f, val bright: Float = 0f, val even: Float = 0f, val bags: Float = 0f) {
     val isOff: Boolean get() = smooth == 0f && bright == 0f && even == 0f && bags == 0f

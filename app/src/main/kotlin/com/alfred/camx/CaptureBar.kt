@@ -159,8 +159,8 @@ private fun RoundButton(
 
 @Composable
 private fun ShutterButton(state: CameraUiState, recording: RecordingState?, onClick: () -> Unit) {
-    val running = recording != null || state.stacking
-    val enabled = if (recording != null) recording.started && !recording.stopping else state.ready && !state.capturing
+    val running = recording != null || state.stacking || state.boothRunning
+    val enabled = if (recording != null) recording.started && !recording.stopping else state.ready && (!state.capturing || state.boothRunning)
     val theme = LocalAppTheme.current
     val counting = state.countdown > 0
     val films = state.modes.films
@@ -169,6 +169,7 @@ private fun ShutterButton(state: CameraUiState, recording: RecordingState?, onCl
             counting -> R.string.cancel_timer
             recording != null -> R.string.recording_stop
             state.stacking -> R.string.stacking_stop
+            state.boothRunning -> R.string.booth_stop
             films -> R.string.recording_start
             else -> R.string.take_photo
         },

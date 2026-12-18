@@ -518,4 +518,132 @@
     <string name="error_process">Ảnh gốc đã lưu, nhưng không tạo được bản đã xử lý.</string>
     <string name="error_nobody">Không thấy người. Đứng vào khung hình rồi thử lại.</string>
     <string name="error_effects">Máy này không hiện được hiệu ứng lúc ngắm. Ảnh vẫn được xử lý sau khi chụp.</string>
+    <!-- 1.1 -->
+    <string name="mode_booth">Photobooth</string>
+    <string name="booth_strip_3">Dải 3</string>
+    <string name="booth_strip_4">Dải 4</string>
+    <string name="booth_grid_4">Lưới 2×2</string>
+    <string name="booth_row_3">Hàng 3</string>
+    <string name="booth_polaroid">Polaroid</string>
+    <string name="booth_one">Một người</string>
+    <string name="booth_two">Hai người</string>
+    <string name="booth_group">Nhóm</string>
+    <string name="booth_timer">Đếm giờ</string>
+    <string name="booth_pose">Đợi đúng dáng</string>
+    <string name="booth_animation_none">Không</string>
+    <string name="booth_animation_flip">Lật từng tấm</string>
+    <string name="booth_animation_boomerang">Boomerang</string>
+    <string name="booth_backdrop_none">Giữ nguyên</string>
+    <string name="booth_backdrop_blur">Xóa phông</string>
+    <string name="booth_backdrop_plain">Phông trơn</string>
+    <string name="booth_backdrop_curtain">Rèm</string>
+    <string name="booth_backdrop_glitter">Kim tuyến</string>
+    <string name="booth_backdrop_dots">Chấm bi</string>
+    <string name="booth_tab_frame">Khung</string>
+    <string name="booth_tab_paper">Giấy</string>
+    <string name="booth_tab_backdrop">Phông</string>
+    <string name="booth_tab_props">Đạo cụ</string>
+    <string name="booth_tab_tone">Tông màu</string>
+    <string name="booth_tab_motion">Ảnh động</string>
+    <string name="booth_seconds">%1$d giây</string>
+    <string name="booth_screen_flash">Màn hình làm đèn</string>
+    <string name="booth_date">In ngày</string>
+    <string name="booth_two_on_sheet">Hai dải một tờ</string>
+    <string name="booth_caption_hint">Dòng chữ dưới ảnh</string>
+    <string name="booth_shot_of">Tấm %1$d / %2$d</string>
+    <string name="booth_blinked">Có người nhắm mắt, chụp lại tấm này nhé</string>
+    <string name="booth_review">Tờ ảnh vừa chụp</string>
+    <string name="booth_tap_to_retake">Chạm vào một ô để chụp lại riêng ô đó</string>
+    <string name="booth_saving">Đang lưu…</string>
+    <string name="booth_discard">Bỏ</string>
+    <string name="booth_save">Lưu</string>
+    <string name="booth_stop">Dừng lượt chụp</string>
+    <string name="burst_hint">Giữ yên máy, đang chụp nhiều tấm</string>
+    <string name="creative_clean">Xóa người qua lại</string>
+    <string name="creative_clean_hint">Chụp liền sáu tấm trong hai giây rồi giữ lại phần đứng yên: người và xe đi ngang qua sẽ biến mất. Đặt máy chắc tay hoặc lên giá.</string>
+    <string name="creative_group">Ảnh nhóm</string>
+    <string name="creative_group_hint">Chụp liền năm tấm, ai nhắm mắt ở tấm này thì lấy khuôn mặt mở mắt của họ ở tấm khác.</string>
+    <string name="creative_copy">Chụp giống ảnh này</string>
+    <string name="creative_copy_hint">Chọn một ảnh mẫu: ảnh hiện mờ để canh khung, dáng của người trong ảnh thành dáng để làm theo.</string>
+    <string name="creative_daily">Mỗi ngày một tấm</string>
+    <string name="creative_daily_hint">Ảnh hôm trước hiện mờ để đứng đúng chỗ cũ. Đủ ngày thì ghép thành video, mắt luôn nằm một chỗ.</string>
+    <string name="copy_pick">Chọn ảnh mẫu</string>
+    <string name="copy_change">Đổi ảnh mẫu</string>
+    <string name="copy_clear">Bỏ ảnh mẫu</string>
+    <string name="copy_no_person">Không thấy dáng người trong ảnh mẫu, vẫn canh khung theo ảnh mờ được.</string>
+    <string name="error_reference">Không mở được ảnh mẫu</string>
+    <string name="daily_count">%1$d ngày</string>
+    <string name="daily_video">Làm video</string>
+    <string name="daily_clear">Làm lại từ đầu</string>
+    <string name="ghost_strength">Độ mờ</string>
+    <string name="gesture_shutter">Giơ tay để chụp</string>
+    <string name="gesture_shutter_note">Giơ một tay lên quá đầu chừng nửa giây: máy đếm ba giây rồi chụp hoặc bắt đầu quay.</string>
+    <string name="guide_light_left">Sáng lệch bên trái, xoay mặt về phía sáng</string>
+    <string name="guide_light_right">Sáng lệch bên phải, xoay mặt về phía sáng</string>
+    <string name="night_mode">Chụp đêm</string>
+    <string name="prop_none">Không</string>
+    <string name="prop_round_glasses">Kính tròn</string>
+    <string name="prop_heart_glasses">Kính tim</string>
+    <string name="prop_party_hat">Mũ tiệc</string>
+    <string name="prop_bunny_ears">Tai thỏ</string>
+    <string name="prop_mustache">Ria mép</string>
+    <string name="prop_crown">Vương miện</string>
+    <string name="prop_cheeks">Má hồng</string>
+    <string name="tone_none">Màu thường</string>
+    <string name="tone_mono">Đen trắng</string>
+    <string name="tone_film">Phim cũ</string>
+    <string name="video_dual">Quay hai camera</string>
+    <string name="remote_title">Làm remote</string>
+    <string name="remote_host">Cho máy khác điều khiển</string>
+    <string name="remote_host_note">Một điện thoại khác cài CamX nối vào qua Bluetooth để xem khung hình và bấm chụp từ xa.</string>
+    <string name="remote_waiting">Đang chờ máy khác nối vào</string>
+    <string name="remote_connected">Đã nối với %1$s</string>
+    <string name="remote_denied">Cần quyền thiết bị ở gần để chờ máy khác</string>
+    <string name="remote_make_visible">Cho máy khác tìm thấy</string>
+    <string name="remote_be_remote">Dùng máy này làm remote</string>
+    <string name="remote_no_bluetooth">Máy này không có Bluetooth</string>
+    <string name="remote_bluetooth_off">Hãy bật Bluetooth rồi thử lại</string>
+    <string name="remote_permission">Cần quyền thiết bị ở gần để tìm máy đang chụp</string>
+    <string name="remote_allow">Cho phép</string>
+    <string name="remote_pick">Chọn máy đang chụp. Chưa thấy tên thì bấm “Cho máy khác tìm thấy” trên máy đó.</string>
+    <string name="remote_connecting">Đang nối với %1$s…</string>
+    <string name="remote_failed">Không nối được. Kiểm tra máy kia đã bật “Cho máy khác điều khiển” chưa.</string>
+    <string name="remote_timer">Hẹn 3 giây</string>
+    <string name="remote_disconnect">Ngắt</string>
+    <string-array name="booth_prompts_one">
+        <item>Cười thật tươi nào</item>
+        <item>Nghiêng đầu một chút</item>
+        <item>Làm mặt ngầu</item>
+        <item>Che miệng cười</item>
+        <item>Nháy mắt một cái</item>
+        <item>Chống cằm suy tư</item>
+        <item>Phồng má</item>
+        <item>Giơ tay chào</item>
+        <item>Nhìn ra xa như đang chờ ai</item>
+        <item>Làm hình trái tim bằng tay</item>
+    </string-array>
+    <string-array name="booth_prompts_two">
+        <item>Tựa đầu vào nhau</item>
+        <item>Cùng làm trái tim bằng tay</item>
+        <item>Một người thì thầm, người kia bất ngờ</item>
+        <item>Cụng trán</item>
+        <item>Cùng nhìn nhau cười</item>
+        <item>Khoác vai thật chặt</item>
+        <item>Làm mặt xấu cùng lúc</item>
+        <item>Giả vờ cãi nhau</item>
+        <item>Một người hôn má người kia</item>
+        <item>Cùng chỉ vào máy</item>
+    </string-array>
+    <string-array name="booth_prompts_group">
+        <item>Tất cả cùng nhảy lên</item>
+        <item>Chụm đầu vào giữa</item>
+        <item>Mỗi người một kiểu mặt</item>
+        <item>Cùng giơ tay chữ V</item>
+        <item>Giả vờ hoảng hốt</item>
+        <item>Cùng nhìn về một phía</item>
+        <item>Ôm nhau thật chặt</item>
+        <item>Làm sóng tay từ trái sang phải</item>
+        <item>Ai cũng nhắm mắt cười</item>
+        <item>Tạo dáng ban nhạc</item>
+    </string-array>
 </resources>

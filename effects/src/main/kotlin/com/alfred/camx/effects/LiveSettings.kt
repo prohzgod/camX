@@ -27,6 +27,8 @@ data class LiveSettings(
     val ghosts: List<Cutout> = emptyList(),
     /** Khung hình chỉ hiện bên trong bóng người này. */
     val silhouette: Cutout? = null,
+    /** Tìm mặt cả khi không vẽ gì lên mặt, để biết có ai đang nhắm mắt. */
+    val watchEyes: Boolean = false,
     /** Luôn gửi khung hình cho bộ phân tích dáng, kể cả khi hiệu ứng không cần tới người. */
     val analyzes: Boolean = false,
     /** Cạnh ngắn lớn nhất của khung hình khi xử lý. */

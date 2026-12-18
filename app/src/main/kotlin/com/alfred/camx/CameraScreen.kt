@@ -60,6 +60,7 @@ import com.alfred.camx.camera.Lens
 import com.alfred.camx.editor.EditorActivity
 import com.alfred.camx.guidance.GROUP_SIZE
 import com.alfred.camx.modes.CaptureMode
+import com.alfred.camx.modes.Creative
 import com.alfred.camx.modes.HistogramView
 import com.alfred.camx.modes.ModePanel
 import com.alfred.camx.modes.ModeStrip
@@ -86,7 +87,13 @@ private val STRIP_MIN_HEIGHT = 44.dp
 @Composable
 fun CameraScreen(viewModel: CameraViewModel) {
     val shape by viewModel.bodyShape.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalBodyShape provides shape) { CameraContent(viewModel) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalBodyShape provides shape) {
+        Box(Modifier.fillMaxSize()) {
+            CameraContent(viewModel)
+            ScreenFlash(viewModel, state)
+        }
+    }
 }
 
 @Composable
@@ -101,6 +108,8 @@ private fun CameraContent(viewModel: CameraViewModel) {
     val plan = state.plan
     LaunchedEffect(lifecycleOwner, plan, attempt) { viewModel.openCamera(lifecycleOwner, plan) }
     val recording by viewModel.recording.collectAsStateWithLifecycle()
+    val boothState by viewModel.boothState.collectAsStateWithLifecycle()
+    val boothReview = boothState.review != null
     DeviceSensors(viewModel)
 
     BoxWithConstraints(
@@ -164,7 +173,7 @@ private fun CameraContent(viewModel: CameraViewModel) {
                 if (recording == null) {
                     ModeStrip(
                         selected = state.modes.mode,
-                        enabled = !state.stacking && !state.capturing,
+                        enabled = !state.stacking && !state.capturing && !boothReview,
                         onSelect = { mode -> viewModel.changeModes { it.copy(mode = mode) } },
                     )
                 }
@@ -237,6 +246,7 @@ private fun Viewfinder(
                 isPinchToZoomEnabled = false,
             )
         }
+        GhostImage(viewModel, mirrored = state.lens == Lens.FRONT, Modifier.fillMaxSize())
         if (state.settings.grid) {
             ThirdsGrid(Modifier.fillMaxSize())
             LevelLine(viewModel.tilt, state.quarterTurn, Modifier.fillMaxSize())
@@ -277,6 +287,7 @@ private fun Viewfinder(
                 .padding(start = 8.dp, end = 80.dp, bottom = if (zoomInside) 66.dp else 8.dp),
         )
         if (state.ready && state.modes.guides) PoseColumn(viewModel, state, showToggle = zoomInside, onBrowsePoses, Modifier.fillMaxSize())
+        if (state.modes.mode == CaptureMode.BOOTH) BoothOverlay(viewModel, Modifier.fillMaxSize())
         ShutterBlink(state.shots, Modifier.fillMaxSize())
     }
 }
@@ -327,7 +338,8 @@ private fun FrameTop(viewModel: CameraViewModel, state: CameraUiState, recording
         if (state.processing > 0) ProcessingBadge()
         val hint = when {
             state.stacking -> R.string.stacking_hint
-            burst > 0f -> R.string.trail_hint
+            burst > 0f && state.modes.mode == CaptureMode.CREATIVE && state.modes.creative == Creative.TRAIL -> R.string.trail_hint
+            burst > 0f -> R.string.burst_hint
             else -> null
         }
         if (hint != null) {

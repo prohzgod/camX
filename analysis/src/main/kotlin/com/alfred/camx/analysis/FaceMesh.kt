@@ -5,7 +5,11 @@ package com.alfred.camx.analysis
  *
  * @param points x, y nối nhau, 0..1 theo khung hình đã đưa vào.
  */
-class FaceMesh(val points: FloatArray) {
+class FaceMesh(
+    val points: FloatArray,
+    /** 0..1, mắt nhắm nhiều hơn trong hai mắt. Chỉ có khi tìm từ ảnh, 0 khi không biết. */
+    val blink: Float = 0f,
+) {
     val size: Int get() = points.size / 2
 
     fun x(point: Int): Float = points[point * 2]
@@ -22,5 +26,5 @@ fun FaceMesh.oriented(degrees: Int, mirrored: Boolean): FaceMesh {
         turned[i * 2] = if (mirrored) 1 - point.x else point.x
         turned[i * 2 + 1] = point.y
     }
-    return FaceMesh(turned)
+    return FaceMesh(turned, blink)
 }

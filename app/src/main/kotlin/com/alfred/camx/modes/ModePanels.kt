@@ -2,15 +2,21 @@ package com.alfred.camx.modes
 
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
@@ -52,8 +58,14 @@ private val SPEEDS = listOf(4, 8, 15, 30)
 @Composable
 fun ModeStrip(selected: CaptureMode, enabled: Boolean, onSelect: (CaptureMode) -> Unit, modifier: Modifier = Modifier) {
     val theme = LocalAppTheme.current
+    // Sáu chế độ không vừa màn hình hẹp, nên cho vuốt ngang. Vừa thì vẫn chia đều như cũ.
+    BoxWithConstraints(modifier.fillMaxWidth()) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp).selectableGroup(),
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .widthIn(min = maxWidth)
+            .padding(horizontal = 4.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -80,6 +92,7 @@ fun ModeStrip(selected: CaptureMode, enabled: Boolean, onSelect: (CaptureMode) -
             }
         }
     }
+    }
 }
 
 /** Bảng của chế độ đang chọn. Chế độ chụp ảnh thường không có bảng nào. */
@@ -97,6 +110,7 @@ fun ModePanel(viewModel: CameraViewModel, state: CameraUiState, modifier: Modifi
         CaptureMode.VIDEO -> VideoPanel(viewModel, state, looks.video, modifier)
         CaptureMode.CREATIVE -> CreativePanel(viewModel, state, modifier)
         CaptureMode.PRO -> ProPanel(viewModel, state, modifier)
+        CaptureMode.BOOTH -> BoothPanel(viewModel, state, modifier)
     }
 }
 
@@ -147,7 +161,12 @@ private fun VideoChoices(viewModel: CameraViewModel, state: CameraUiState) {
             }
             if (video.style == VideoStyle.NORMAL) {
                 SoundSwitch(viewModel, video.sound) { on -> change { it.copy(sound = on) } }
-                PanelSwitch(stringResource(R.string.video_follow), video.followPerson) { on -> change { it.copy(followPerson = on) } }
+                PanelSwitch(stringResource(R.string.video_follow), video.followPerson && !modes.dualVideo, enabled = !video.dual) { on ->
+                    change { it.copy(followPerson = on) }
+                }
+                if (modes.abilities.dual) {
+                    PanelSwitch(stringResource(R.string.video_dual), video.dual) { on -> change { it.copy(dual = on) } }
+                }
             }
             if (state.stabilizes && video.style != VideoStyle.SLOW) {
                 PanelSwitch(stringResource(R.string.video_stabilize), video.stabilized) { on -> change { it.copy(stabilized = on) } }
@@ -238,9 +257,63 @@ private fun CreativePanel(viewModel: CameraViewModel, state: CameraUiState, modi
                 PanelChip(stringResource(R.string.mode_photo), !modes.creativeFilms, { viewModel.changeModes { it.copy(creativeFilms = false) } })
                 PanelChip(stringResource(R.string.mode_video), modes.creativeFilms, { viewModel.changeModes { it.copy(creativeFilms = true) } })
             }
+            modes.creative == Creative.COPY -> ReferenceRow(viewModel)
+            modes.creative == Creative.DAILY -> DailyRow(viewModel, state)
         }
         PanelHint(stringResource(modes.creative.hint), Modifier.fillMaxWidth().padding(horizontal = 16.dp))
     }
+}
+
+/** Chọn ảnh mẫu từ thư viện bằng bộ chọn ảnh của hệ thống, không cần quyền đọc ảnh. */
+@Composable
+private fun ReferenceRow(viewModel: CameraViewModel) {
+    val ghost by viewModel.ghost.collectAsStateWithLifecycle()
+    val pick = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(viewModel::setReference) }
+    PanelRow {
+        Pill(
+            text = stringResource(if (ghost == null) R.string.copy_pick else R.string.copy_change),
+            onClick = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+            look = if (ghost == null) PillLook.PRIMARY else PillLook.NORMAL,
+        )
+        if (ghost != null) Pill(stringResource(R.string.copy_clear), viewModel::clearReference)
+    }
+    if (ghost != null) GhostSlider(viewModel)
+}
+
+@Composable
+private fun DailyRow(viewModel: CameraViewModel, state: CameraUiState) {
+    val count by viewModel.dailyCount.collectAsStateWithLifecycle()
+    PanelRow {
+        Text(
+            text = stringResource(R.string.daily_count, count),
+            color = LocalAppTheme.current.onBody,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        Pill(
+            text = stringResource(R.string.daily_video),
+            onClick = viewModel::makeDailyVideo,
+            look = PillLook.PRIMARY,
+            enabled = count >= 2 && state.processing == 0,
+        )
+        if (count > 0) Pill(stringResource(R.string.daily_clear), viewModel::clearDaily)
+    }
+    if (count > 0) GhostSlider(viewModel)
+}
+
+@Composable
+private fun GhostSlider(viewModel: CameraViewModel) {
+    val alpha by viewModel.ghostAlpha.collectAsStateWithLifecycle()
+    EditorSlider(
+        label = stringResource(R.string.ghost_strength),
+        value = alpha,
+        range = 0.1f..0.9f,
+        onChange = viewModel::setGhostAlpha,
+        onDone = {},
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        rest = 0.1f,
+        text = "${(alpha * 100).roundToInt()}%",
+    )
 }
 
 @Composable

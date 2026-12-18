@@ -3,7 +3,9 @@ package com.alfred.camx.effects
 import android.content.Context
 import android.graphics.Bitmap
 import com.alfred.camx.analysis.FaceDetector
+import com.alfred.camx.analysis.FaceMesh
 import com.alfred.camx.analysis.PersonFinder
+import com.alfred.camx.analysis.PoseLandmark
 import com.alfred.camx.analysis.PersonMask
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -22,7 +24,7 @@ class PhotoPeople internal constructor(
 fun Look.changes(people: PhotoPeople): Boolean =
     filter == Filter.MINIATURE || filter == Filter.PLANET ||
         (portrait.light != PortraitLight.NATURAL && !portrait.light.needsPerson) ||
-        (needsMask && people.hasPerson) || (portrait.touchesFace && people.hasFace)
+        tone != Tone.NONE || (needsMask && people.hasPerson) || (needsFaces && people.hasFace)
 
 /**
  * Làm đẹp và ghép ảnh đã chụp, dùng cùng các shader với lúc ngắm nên ảnh lưu giống những gì đã thấy.
@@ -59,7 +61,11 @@ class PhotoStudio(context: Context) : AutoCloseable {
             val frame = texture(photo)
             val bytes = people.mask?.toBytes(0, mirrored = false)
             val mask = bytes?.let { gl.uploadMask(it.width, it.height, it.bytes).also(::own) }
-            val faces = people.faces.map { PlacedFace(it.mesh, FaceLayers(gl, it)) }
+            val aspect = photo.width.toFloat() / photo.height
+            val faces = people.faces.map { maps ->
+                val dressed = maps.withProps(drawProps(maps.mesh, aspect, look.prop, longSide = 768))
+                PlacedFace(maps.mesh, FaceLayers(gl, dressed))
+            }
             try {
                 val image = renderer.render(frame, mask, bytes?.let(::standingIn) ?: Standing.NOBODY, faces, look)
                 read(image, renderer)
@@ -151,12 +157,61 @@ class PhotoStudio(context: Context) : AutoCloseable {
         val finder = personFinder ?: PersonFinder(context).also { personFinder = it }
         val mask = finder.find(photo.shrunk(640)).mask
         if (!withFaces) return PhotoPeople(mask, emptyList())
-        val detector = faceDetector ?: FaceDetector(context, live = false, maxFaces = 5).also { faceDetector = it }
+        val detector = faceDetector()
         // Mặt ở xa rất nhỏ, nên cần ảnh lớn hơn lúc tìm người.
         val small = photo.shrunk(1280)
         val aspect = small.width.toFloat() / small.height
         val faces = detector.detect(small).map { drawFaceMaps(it, aspect, skinTone(small, it), longSide = 640) }
         return PhotoPeople(mask, faces)
+    }
+
+    /** Khớp xương của người to nhất trong ảnh, null nếu không có ai. Ảnh phải để người đứng thẳng. */
+    suspend fun pose(photo: Bitmap): List<PoseLandmark>? = work {
+        val finder = personFinder ?: PersonFinder(context).also { personFinder = it }
+        finder.find(photo.shrunk(640)).landmarks.firstOrNull()
+    }
+
+    /** Các khuôn mặt, kèm mắt nhắm hay mở. Tọa độ 0..1 theo [photo]. */
+    suspend fun faces(photo: Bitmap): List<FaceMesh> = work { faceDetector().detect(photo.shrunk(1280)) }
+
+    private fun faceDetector(): FaceDetector =
+        faceDetector ?: FaceDetector(context, live = false, maxFaces = 6).also { faceDetector = it }
+
+    /**
+     * Ảnh nhóm không ai nhắm mắt: lấy tấm ít người nhắm nhất làm nền, rồi lấy mặt đang mở mắt của từng người ở các
+     * tấm khác dán vào. Các tấm phải chụp liền nhau, cùng cỡ.
+     */
+    suspend fun bestTake(frames: List<Bitmap>): Bitmap = work {
+        val found = frames.map { faceDetector().detect(it.shrunk(1280)) }
+        val base = found.indices.minBy { i -> found[i].count { it.blink >= CLOSED } * 10 + found[i].sumOf { it.blink.toDouble() } }
+        val photo = frames[base]
+        val aspect = photo.width.toFloat() / photo.height
+        session(0) { renderer ->
+            var image = texture(photo)
+            var step = 0
+            for (face in found[base].filter { it.blink >= OPEN }) {
+                val (index, other) = found.indices.filter { it != base }
+                    .mapNotNull { i -> nearest(face, found[i])?.let { i to it } }
+                    .filter { it.second.blink < OPEN }
+                    .minByOrNull { it.second.blink } ?: continue
+                val source = texture(frames[index])
+                val mask = gl.upload(faceMask(other, frames[index].width / 4, frames[index].height / 4)).also(::own)
+                val move = fit(face, other, aspect)
+                val place = floatArrayOf(
+                    move.a, move.b * aspect, 0f, 0f,
+                    -move.b / aspect, move.a, 0f, 0f,
+                    0f, 0f, 1f, 0f,
+                    move.c / aspect, move.d, 0f, 1f,
+                )
+                val out = renderer.layer("best${step++ % 2}", photo.width, photo.height)
+                gl.draw("paste", out, "image" to image, "person" to source, "mask" to mask) {
+                    matrix4("place", place)
+                    set("amount", 1f)
+                }
+                image = out.texture
+            }
+            read(image, renderer)
+        }
     }
 
     /** Giữ các ảnh trên GPU của một lần làm việc, để trả lại hết kể cả khi giữa chừng bị lỗi. */
@@ -206,6 +261,12 @@ class PhotoStudio(context: Context) : AutoCloseable {
 
     private companion object {
         const val STILL_SAMPLES = 110
+
+        /** Mắt nhắm hẳn. */
+        const val CLOSED = 0.5f
+
+        /** Mắt mở đủ để dán vào. */
+        const val OPEN = 0.35f
     }
 }
 

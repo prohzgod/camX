@@ -8,7 +8,7 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 
-/** Những người tìm thấy trong một ảnh. [mask] gộp tất cả lại. */
+/** Những người tìm thấy trong một ảnh, người to nhất trước. [mask] gộp tất cả lại. */
 class People(val landmarks: List<List<PoseLandmark>>, val mask: PersonMask?)
 
 /** Tìm người trong ảnh tĩnh. Tạo, gọi và đóng trên cùng một luồng. */
@@ -38,7 +38,7 @@ class PersonFinder(context: Context, maxPeople: Int = 5) : AutoCloseable {
         }
         val people = result.landmarks().map { person ->
             person.map { PoseLandmark(it.x(), it.y(), it.visibility().orElse(0f)) }
-        }
+        }.sortedByDescending { person -> person.maxOf { it.y } - person.minOf { it.y } }
         return People(people, merged?.let { closeUp.refine(bitmap, it) })
     }
 

@@ -10,8 +10,9 @@ internal class FaceLayers(private val gl: Gl, val maps: FaceMaps) {
     val base = gl.upload(maps.base)
     val eyes = gl.upload(maps.eyes)
     val light = gl.upload(maps.light)
+    val props = maps.props?.let { gl.upload(it.bitmap) }
 
-    fun release() = listOf(base, eyes, light).forEach(gl::delete)
+    fun release() = listOfNotNull(base, eyes, light, props).forEach(gl::delete)
 }
 
 /** Một khuôn mặt ở vị trí [now], tô bằng các ảnh vùng vẽ từ lần nhận diện gần nhất. */
@@ -94,11 +95,35 @@ internal class LookRenderer(private val gl: Gl, private val samples: Int) {
         val blurred = portrait.blursBackdrop && edge != null && !miniature
         val needsFinish = miniature || blurred || edge != null || portrait.light != PortraitLight.NATURAL
         if (needsFinish) image = finish(image, edge, standing, look, blurred, miniature)
+        if (look.prop != Prop.NONE) image = addProps(image, faces)
+        if (look.tone != Tone.NONE) {
+            val out = layer("tone", width, height)
+            gl.draw("tone", out, "image" to image) {
+                set("size", width.toFloat(), height.toFloat())
+                set("tone", look.tone.ordinal)
+                set("seed", (System.nanoTime() % 1000) / 10f)
+            }
+            image = out.texture
+        }
         if (look.filter == Filter.PLANET) {
             val out = layer("planet", width, height)
             gl.draw("planet", out, "image" to image) {
                 set("size", width.toFloat(), height.toFloat())
                 set("turn", 0f)
+            }
+            image = out.texture
+        }
+        return image
+    }
+
+    private fun addProps(frame: Texture, faces: List<PlacedFace>): Texture {
+        var image = frame
+        faces.forEachIndexed { index, face ->
+            val map = face.layers.maps.props ?: return@forEachIndexed
+            val texture = face.layers.props ?: return@forEachIndexed
+            val out = layer("props${index % 2}", frame.width, frame.height)
+            gl.draw("props", out, "image" to image, "props" to texture) {
+                matrix3("toMap", mapMatrix(fit(face.now, map.mesh, frame.aspectRatio), map.box, frame.aspectRatio))
             }
             image = out.texture
         }
@@ -223,6 +248,7 @@ internal class LookRenderer(private val gl: Gl, private val samples: Int) {
             set("blurred", if (blurred) 1f else 0f)
             set("miniature", if (miniature) 1f else 0f)
             set("wall", portrait.wall, if (portrait.backdrop == Backdrop.WALL && hasPerson) 1f else 0f)
+            set("pattern", portrait.wallPattern.ordinal)
             // Sân khấu mà chưa thấy người thì cả khung sẽ tối đen, nên đợi.
             val light = if (hasPerson || !portrait.light.needsPerson) portrait.light else PortraitLight.NATURAL
             set("light", light.ordinal)

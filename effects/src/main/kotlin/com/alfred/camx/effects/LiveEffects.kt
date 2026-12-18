@@ -82,13 +82,14 @@ class LiveEffects(
     private val cutouts = HashMap<Cutout, Pair<Texture, Texture>>()
     private var stacking: Stacking? = null
     private var stacked = 0
-    private val grabs = ArrayList<(Bitmap) -> Unit>()
+    private val grabs = ArrayList<Grab>()
     private var failed = false
     private var recording = false
 
     private class StoredFrame(val layer: Layer, val nanos: Long)
     private class FoundPerson(val nanos: Long, val mask: MaskBytes?, val standing: Standing, val subject: Subject?)
-    private class FoundFaces(val nanos: Long, val faces: List<FaceMaps>)
+    private class FoundFaces(val nanos: Long, val faces: List<FaceMaps>, val foundAt: Long = System.nanoTime())
+    private class Grab(val decorated: Boolean, val longSide: Int, val take: (Bitmap) -> Unit)
 
     /** Vài kết quả gần nhất, mới nhất ở cuối. */
     @Volatile
@@ -145,16 +146,38 @@ class LiveEffects(
         if (!posted) continuation.resume(null)
     }
 
-    /** Khung hình kế tiếp, đúng như đang thấy nhưng chưa có hiệu ứng. */
-    suspend fun grabFrame(): Bitmap? = suspendCancellableCoroutine { continuation ->
+    /**
+     * Khung hình kế tiếp.
+     *
+     * @param decorated có cả hiệu ứng, đúng như trên màn hình. Không thì là ảnh thẳng từ camera.
+     * @param longSide thu nhỏ còn chừng này điểm ảnh ở cạnh dài, 0 là giữ nguyên.
+     */
+    suspend fun grabFrame(decorated: Boolean = false, longSide: Int = 0): Bitmap? = suspendCancellableCoroutine { continuation ->
         val posted = handler.post {
             if (egl == null || windows.isEmpty()) {
                 if (continuation.isActive) continuation.resume(null)
             } else {
-                grabs += { if (continuation.isActive) continuation.resume(it) }
+                grabs += Grab(decorated, longSide) { if (continuation.isActive) continuation.resume(it) }
             }
         }
         if (!posted) continuation.resume(null)
+    }
+
+    /** Mọi người trong khung đều mở mắt. Null khi không thấy mặt nào gần đây, hoặc chưa bật [LiveSettings.watchEyes]. */
+    fun eyesOpen(): Boolean? {
+        val newest = faces.lastOrNull()?.takeIf { System.nanoTime() - it.foundAt < STALE_NANOS } ?: return null
+        if (newest.faces.isEmpty()) return null
+        return newest.faces.all { it.mesh.blink < OPEN_EYES }
+    }
+
+    /** Số khuôn mặt thấy gần đây nhất. */
+    fun faceCount(): Int = faces.lastOrNull()?.takeIf { System.nanoTime() - it.foundAt < STALE_NANOS }?.faces?.size ?: 0
+
+    private fun read(texture: Texture, longSide: Int): Bitmap {
+        val scale = if (longSide <= 0) 1f else minOf(1f, longSide.toFloat() / maxOf(texture.width, texture.height))
+        val out = renderer.layer("grab", (texture.width * scale).roundToInt(), (texture.height * scale).roundToInt())
+        gl.draw("copy", out, "image" to texture) { matrix4("place", Gl.IDENTITY) }
+        return gl.read(out)
     }
 
     private fun guarded(work: () -> Unit) {
@@ -233,13 +256,13 @@ class LiveEffects(
         gl.drawCamera(cameraTexture, layer, width, height, toCamera * FLIP)
         frames.addLast(StoredFrame(layer, nanos))
         analyze(layer.texture, nanos, isMirrored(main), settings)
-        for (grab in grabs) grab(gl.read(layer))
-        grabs.clear()
 
-        val waits = settings.needsPerson || settings.look.portrait.touchesFace
+        val waits = settings.needsPerson || settings.look.needsFaces
         while (frames.size > (if (waits) WAITING_FRAMES else 0) + 1) spareFrames += frames.removeFirst().layer
         val shown = frames.first()
         val image = decorate(shown, settings)
+        for (grab in grabs) grab.take(read(if (grab.decorated) image else layer.texture, grab.longSide))
+        grabs.clear()
         val person = personAt(shown.nanos)?.subject
         val crop = cameraMan.frame(settings.framing, person, shown.nanos, recording)
         // Giờ của khung hình phải theo đúng khung được hiện, nếu không tiếng và hình lệch nhau.
@@ -294,7 +317,7 @@ class LiveEffects(
             uploadedMaskNanos = person.nanos
             standing = person.standing
         }
-        val placed = if (settings.look.portrait.touchesFace) facesAt(shown.nanos) else emptyList()
+        val placed = if (settings.look.needsFaces) facesAt(shown.nanos) else emptyList()
         return renderer.render(
             frame, uploadedMask.takeIf { mask != null }, standing, placed, settings.look, steady = 0.25f,
         )
@@ -356,7 +379,7 @@ class LiveEffects(
 
     private fun analyze(frame: Texture, nanos: Long, mirrored: Boolean, settings: LiveSettings) {
         val wantsPerson = (settings.needsPerson || settings.analyzes) && analyzer.wantsFrame(nanos)
-        val wantsFace = settings.look.portrait.touchesFace && !faceFailed && !faceBusy.get()
+        val wantsFace = (settings.look.needsFaces || settings.watchEyes) && !faceFailed && !faceBusy.get()
         if (!wantsPerson && !wantsFace) return
         val scale = ANALYSIS_LONG_SIDE / maxOf(frame.width, frame.height)
         val width = (frame.width * scale).roundToInt()
@@ -400,7 +423,8 @@ class LiveEffects(
                 val before = nearest(face, previous.map { it.mesh })?.let { mesh -> previous.first { it.mesh === mesh }.tone }
                 // Màu da đo từng khung hình hơi nhấp nháy, nên đổi từ từ.
                 val tone = if (before == null) fresh else FloatArray(3) { before[it] * 0.85f + fresh[it] * 0.15f }
-                drawFaceMaps(face, aspect, tone, longSide = 320)
+                val maps = drawFaceMaps(face, aspect, tone, longSide = 320)
+                maps.withProps(drawProps(face, aspect, settings.look.prop, longSide = 384))
             }
             faces = (faces + FoundFaces(nanos, found)).takeLast(4)
         } catch (e: RuntimeException) {
@@ -459,6 +483,9 @@ class LiveEffects(
         /** Khung hình giữ lại để chờ model, khoảng 70 ms ở 30 khung mỗi giây. */
         const val WAITING_FRAMES = 2
         const val STALE_NANOS = 600_000_000L
+
+        /** Dưới mức này là mắt đang mở. */
+        const val OPEN_EYES = 0.45f
 
         val FLIP = floatArrayOf(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 1f)
         val MIRROR = floatArrayOf(-1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 1f, 0f, 0f, 1f)

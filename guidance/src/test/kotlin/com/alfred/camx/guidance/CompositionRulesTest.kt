@@ -150,4 +150,51 @@ class CompositionRulesTest {
         assertEquals(emptySet<Suggestion>(), check(person, brightness = map(face = 0.07f, background = 0.26f)))
         assertEquals(emptySet<Suggestion>(), check(person, brightness = map(face = 0.02f, background = 0.1f)))
     }
+
+    @Test
+    fun oneSidedLightOnACloseUpFace() {
+        val person = standing(top = 0.05f, height = 1.6f)!!
+        val head = person.head!!
+        fun map(left: Float, right: Float) = BrightnessMap(48, FloatArray(48 * 64) { index ->
+            val x = (index % 48 + 0.5f) / 48
+            val y = (index / 48 + 0.5f) / 64
+            when {
+                !person.onFace(head, x, y) -> 0.3f
+                x < head.centerX -> left
+                else -> right
+            }
+        })
+        val lit = map(left = 0.3f, right = 0.05f)
+        assertTrue(Suggestion.LIGHT_FROM_LEFT in check(person, brightness = lit))
+        // Camera trước lật màn hình, nên phía sáng đổi bên.
+        assertTrue(Suggestion.LIGHT_FROM_RIGHT in check(person, brightness = lit, frontCamera = true))
+        val even = check(person, brightness = map(left = 0.3f, right = 0.2f))
+        assertTrue(Suggestion.LIGHT_FROM_LEFT !in even && Suggestion.LIGHT_FROM_RIGHT !in even)
+        // Người đứng xa thì mặt quá nhỏ để chia đôi.
+        val far = standing()!!
+        val farHead = far.head!!
+        val farMap = BrightnessMap(48, FloatArray(48 * 64) { index ->
+            val x = (index % 48 + 0.5f) / 48
+            val y = (index / 48 + 0.5f) / 64
+            if (far.onFace(farHead, x, y) && x < farHead.centerX) 0.3f else 0.05f
+        })
+        assertTrue(Suggestion.LIGHT_FROM_LEFT !in check(far, brightness = farMap))
+    }
+
+    @Test
+    fun raisingAHandStartsTheTimerOnce() {
+        assertTrue(!standing()!!.handRaised())
+        val head = 0.8f / 7.5f
+        val raised = standing(moved = mapOf(PoseJoint.LEFT_WRIST to (0.6f to 0.1f - 0.5f * head)))!!
+        assertTrue(raised.handRaised())
+        val trigger = GestureTrigger()
+        val second = 1_000_000_000L
+        assertTrue(!trigger.update(true, 0))
+        assertTrue(trigger.update(true, second))
+        assertTrue(!trigger.update(true, 2 * second))
+        assertTrue(!trigger.update(false, 3 * second))
+        assertTrue(!trigger.update(true, 4 * second))
+        assertTrue(!trigger.update(true, 8 * second))
+        assertTrue(trigger.update(true, 8 * second + 700_000_000L))
+    }
 }

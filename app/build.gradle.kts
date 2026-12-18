@@ -15,8 +15,8 @@ android {
         applicationId = "com.alfred.camx"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 11
-        versionName = "1.0.0"
+        versionCode = 12
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Bài nào treo thì báo hỏng kèm chỗ đang đứng, thay vì giữ máy ảo tới hết giờ.
         testInstrumentationRunnerArguments["timeout_msec"] = "120000"

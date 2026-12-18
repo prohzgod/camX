@@ -519,4 +519,132 @@
     <string name="error_process">The original photo is saved, but the edited copy isn\'t.</string>
     <string name="error_nobody">No person found. Step into the frame and try again.</string>
     <string name="error_effects">This phone can\'t show effects live. They are still added after you shoot.</string>
+    <!-- 1.1 -->
+    <string name="mode_booth">Booth</string>
+    <string name="booth_strip_3">Strip of 3</string>
+    <string name="booth_strip_4">Strip of 4</string>
+    <string name="booth_grid_4">2×2 grid</string>
+    <string name="booth_row_3">Row of 3</string>
+    <string name="booth_polaroid">Polaroid</string>
+    <string name="booth_one">Solo</string>
+    <string name="booth_two">Couple</string>
+    <string name="booth_group">Group</string>
+    <string name="booth_timer">Timer</string>
+    <string name="booth_pose">Wait for pose</string>
+    <string name="booth_animation_none">None</string>
+    <string name="booth_animation_flip">Flip book</string>
+    <string name="booth_animation_boomerang">Boomerang</string>
+    <string name="booth_backdrop_none">As is</string>
+    <string name="booth_backdrop_blur">Blur</string>
+    <string name="booth_backdrop_plain">Plain</string>
+    <string name="booth_backdrop_curtain">Curtain</string>
+    <string name="booth_backdrop_glitter">Glitter</string>
+    <string name="booth_backdrop_dots">Dots</string>
+    <string name="booth_tab_frame">Layout</string>
+    <string name="booth_tab_paper">Paper</string>
+    <string name="booth_tab_backdrop">Backdrop</string>
+    <string name="booth_tab_props">Props</string>
+    <string name="booth_tab_tone">Tone</string>
+    <string name="booth_tab_motion">Motion</string>
+    <string name="booth_seconds">%1$d s</string>
+    <string name="booth_screen_flash">Screen flash</string>
+    <string name="booth_date">Print date</string>
+    <string name="booth_two_on_sheet">Two strips per sheet</string>
+    <string name="booth_caption_hint">Caption under the photos</string>
+    <string name="booth_shot_of">Shot %1$d of %2$d</string>
+    <string name="booth_blinked">Someone blinked, taking this one again</string>
+    <string name="booth_review">Your photo sheet</string>
+    <string name="booth_tap_to_retake">Tap a photo to retake just that one</string>
+    <string name="booth_saving">Saving…</string>
+    <string name="booth_discard">Discard</string>
+    <string name="booth_save">Save</string>
+    <string name="booth_stop">Stop the session</string>
+    <string name="burst_hint">Hold still, taking several shots</string>
+    <string name="creative_clean">Remove passers-by</string>
+    <string name="creative_clean_hint">Takes six shots over two seconds and keeps what stays still, so people and cars walking past disappear. Hold steady or use a tripod.</string>
+    <string name="creative_group">Group shot</string>
+    <string name="creative_group_hint">Takes five shots. Anyone with closed eyes gets their open-eyed face from another shot.</string>
+    <string name="creative_copy">Copy a photo</string>
+    <string name="creative_copy_hint">Pick a reference photo: it shows faintly to line up the frame, and the pose in it becomes the pose to match.</string>
+    <string name="creative_daily">One a day</string>
+    <string name="creative_daily_hint">Yesterday\'s photo shows faintly so you stand in the same spot. Turn the days into a video with the eyes always in place.</string>
+    <string name="copy_pick">Pick a photo</string>
+    <string name="copy_change">Change photo</string>
+    <string name="copy_clear">Remove photo</string>
+    <string name="copy_no_person">No person found in the photo. You can still line up with the faint image.</string>
+    <string name="error_reference">Could not open the photo</string>
+    <string name="daily_count">%1$d days</string>
+    <string name="daily_video">Make video</string>
+    <string name="daily_clear">Start over</string>
+    <string name="ghost_strength">Opacity</string>
+    <string name="gesture_shutter">Raise a hand to shoot</string>
+    <string name="gesture_shutter_note">Hold one hand above your head for half a second: a three second timer starts, then it shoots or starts recording.</string>
+    <string name="guide_light_left">Light falls on the left, turn your face toward it</string>
+    <string name="guide_light_right">Light falls on the right, turn your face toward it</string>
+    <string name="night_mode">Night</string>
+    <string name="prop_none">None</string>
+    <string name="prop_round_glasses">Round glasses</string>
+    <string name="prop_heart_glasses">Heart glasses</string>
+    <string name="prop_party_hat">Party hat</string>
+    <string name="prop_bunny_ears">Bunny ears</string>
+    <string name="prop_mustache">Mustache</string>
+    <string name="prop_crown">Crown</string>
+    <string name="prop_cheeks">Rosy cheeks</string>
+    <string name="tone_none">Color</string>
+    <string name="tone_mono">Black and white</string>
+    <string name="tone_film">Old film</string>
+    <string name="video_dual">Both cameras</string>
+    <string name="remote_title">Remote</string>
+    <string name="remote_host">Allow a remote</string>
+    <string name="remote_host_note">Another phone with CamX connects over Bluetooth to see the frame and shoot from afar.</string>
+    <string name="remote_waiting">Waiting for a phone to connect</string>
+    <string name="remote_connected">Connected to %1$s</string>
+    <string name="remote_denied">Nearby devices permission is needed to wait for a remote</string>
+    <string name="remote_make_visible">Make visible</string>
+    <string name="remote_be_remote">Use this phone as a remote</string>
+    <string name="remote_no_bluetooth">This phone has no Bluetooth</string>
+    <string name="remote_bluetooth_off">Turn on Bluetooth and try again</string>
+    <string name="remote_permission">Nearby devices permission is needed to find the camera phone</string>
+    <string name="remote_allow">Allow</string>
+    <string name="remote_pick">Pick the camera phone. If it is not listed, tap “Make visible” on that phone.</string>
+    <string name="remote_connecting">Connecting to %1$s…</string>
+    <string name="remote_failed">Could not connect. Check that “Allow a remote” is on for the other phone.</string>
+    <string name="remote_timer">3 s timer</string>
+    <string name="remote_disconnect">Disconnect</string>
+    <string-array name="booth_prompts_one">
+        <item>Big smile</item>
+        <item>Tilt your head a little</item>
+        <item>Look cool</item>
+        <item>Laugh behind your hand</item>
+        <item>Give a wink</item>
+        <item>Chin on hand, deep in thought</item>
+        <item>Puff your cheeks</item>
+        <item>Wave hello</item>
+        <item>Look into the distance</item>
+        <item>Make a heart with your hands</item>
+    </string-array>
+    <string-array name="booth_prompts_two">
+        <item>Lean your heads together</item>
+        <item>Make a heart together</item>
+        <item>One whispers, the other looks surprised</item>
+        <item>Touch foreheads</item>
+        <item>Smile at each other</item>
+        <item>Arms around shoulders</item>
+        <item>Pull a silly face together</item>
+        <item>Pretend to argue</item>
+        <item>A kiss on the cheek</item>
+        <item>Both point at the camera</item>
+    </string-array>
+    <string-array name="booth_prompts_group">
+        <item>Everyone jump</item>
+        <item>Heads together in the middle</item>
+        <item>Everyone pulls a different face</item>
+        <item>Peace signs up</item>
+        <item>Act shocked</item>
+        <item>All look the same way</item>
+        <item>Big group hug</item>
+        <item>Do a wave from left to right</item>
+        <item>Eyes closed, big smiles</item>
+        <item>Pose like a band</item>
+    </string-array>
 </resources>

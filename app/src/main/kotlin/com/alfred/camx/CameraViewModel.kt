@@ -3,11 +3,15 @@ package com.alfred.camx
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.location.Location
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.camera.core.CameraEffect
+import androidx.camera.core.ImageCapture
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.camera.core.SurfaceRequest
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -33,9 +37,11 @@ import com.alfred.camx.camera.quarterTurn
 import com.alfred.camx.effects.Cutout
 import com.alfred.camx.effects.LiveEffects
 import com.alfred.camx.effects.PhotoStudio
+import com.alfred.camx.effects.VideoWriter
 import com.alfred.camx.guidance.AutoShutter
 import com.alfred.camx.guidance.Face
 import com.alfred.camx.guidance.FaceFocus
+import com.alfred.camx.guidance.GestureTrigger
 import com.alfred.camx.guidance.Figure
 import com.alfred.camx.guidance.Guidance
 import com.alfred.camx.guidance.GuidanceEngine
@@ -45,10 +51,13 @@ import com.alfred.camx.guidance.PoseCoach
 import com.alfred.camx.guidance.PoseLibrary
 import com.alfred.camx.guidance.PoseProgress
 import com.alfred.camx.guidance.PoseSuggester
+import com.alfred.camx.guidance.Posture
 import com.alfred.camx.guidance.Scene
 import com.alfred.camx.guidance.Vec
 import com.alfred.camx.guidance.SeenFigure
 import com.alfred.camx.guidance.TiltMeter
+import com.alfred.camx.guidance.handRaised
+import com.alfred.camx.guidance.posture
 import com.alfred.camx.guidance.outline.BodyShape
 import com.alfred.camx.guidance.outline.ShapeKeeper
 import com.alfred.camx.guidance.outline.reach
@@ -59,10 +68,14 @@ import com.alfred.camx.guidance.scene.StageAdvice
 import com.alfred.camx.guidance.scene.StageCoach
 import com.alfred.camx.guidance.scene.StandingAt
 import com.alfred.camx.guidance.scene.findCompositions
+import com.alfred.camx.modes.BoothFlow
+import com.alfred.camx.modes.BoothState
+import com.alfred.camx.modes.BoothTrigger
 import com.alfred.camx.modes.CameraPlan
 import com.alfred.camx.modes.CaptureMode
 import com.alfred.camx.modes.Creative
 import com.alfred.camx.modes.CreativeShots
+import com.alfred.camx.modes.DailyStore
 import com.alfred.camx.modes.LookStore
 import com.alfred.camx.modes.Looks
 import com.alfred.camx.modes.ModeState
@@ -77,6 +90,10 @@ import com.alfred.camx.modes.photoLook
 import com.alfred.camx.modes.plan
 import com.alfred.camx.pose.FavoritePoses
 import com.alfred.camx.pose.PhotoFrame
+import com.alfred.camx.remote.RemoteLink
+import com.alfred.camx.remote.RemoteProtocol
+import com.alfred.camx.remote.RemoteServer
+import com.alfred.camx.remote.RemoteStatus
 import com.alfred.camx.stamp.StampedCopy
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -124,6 +141,8 @@ data class CameraUiState(
     val processing: Int = 0,
     /** Đang cộng dồn ánh sáng, bấm chụp lần nữa để dừng. */
     val stacking: Boolean = false,
+    /** Đang chụp một lượt photobooth, bấm nút chụp để dừng. */
+    val boothRunning: Boolean = false,
     @get:StringRes val error: Int? = null,
 ) {
     val plan: CameraPlan get() = modes.plan(lens)
@@ -145,6 +164,58 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private val lookStore = LookStore(application)
     private val studio = PhotoStudio(application)
     private val shots = CreativeShots(application, studio)
+    private val videoFiles = VideoFiles(application)
+    private val videoWriter = VideoWriter(application)
+    private val dailyStore = DailyStore(application)
+    private val gestureTrigger = GestureTrigger()
+    private val remote = RemoteServer(application) { command -> viewModelScope.launch { onRemote(command) } }
+    val remoteLink: StateFlow<RemoteLink> = remote.link
+
+    /** Màn hình trắng sáng thay đèn khi chụp bằng camera trước. */
+    private val _screenFlash = MutableStateFlow(false)
+    val screenFlash: StateFlow<Boolean> = _screenFlash.asStateFlow()
+    private val screenFlashControl = object : ImageCapture.ScreenFlash {
+        override fun apply(expirationTimeMillis: Long, listener: ImageCapture.ScreenFlashListener) {
+            _screenFlash.value = true
+            // Đợi màn hình kịp sáng hẳn rồi mới chụp.
+            viewModelScope.launch {
+                delay(SCREEN_FLASH_MILLIS)
+                listener.onCompleted()
+            }
+        }
+
+        override fun clear() {
+            _screenFlash.value = false
+        }
+    }
+
+    private val booth = BoothFlow(
+        context = application,
+        studio = studio,
+        effects = { effects },
+        capture = { captureBitmap(BOOTH_SIDE, flash = _state.value.modes.booth.screenFlash) },
+        waitForPose = { waitForBoothPose(it) },
+        turn = { _state.value.quarterTurn },
+        mirrored = { _state.value.lens == Lens.FRONT },
+    )
+    val boothState: StateFlow<BoothState> = booth.state
+    private var boothJob: Job? = null
+
+    /** Ảnh hiện mờ trên khung ngắm: ảnh mẫu để chụp giống, hoặc ảnh hôm trước. */
+    private val _ghost = MutableStateFlow<ImageBitmap?>(null)
+    val ghost: StateFlow<ImageBitmap?> = _ghost.asStateFlow()
+    private var ghostJob: Job? = null
+
+    /** Độ đậm của ảnh mờ. */
+    private val _ghostAlpha = MutableStateFlow(GHOST_ALPHA)
+    val ghostAlpha: StateFlow<Float> = _ghostAlpha.asStateFlow()
+
+    fun setGhostAlpha(alpha: Float) {
+        _ghostAlpha.value = alpha.coerceIn(0.1f, 0.9f)
+    }
+
+    private val _dailyCount = MutableStateFlow(dailyStore.load().size)
+    val dailyCount: StateFlow<Int> = _dailyCount.asStateFlow()
 
     /** Chỉ tạo khi có chế độ cần tới, để chụp ảnh thường không tốn gì thêm. */
     private var effects: LiveEffects? = null
@@ -302,8 +373,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             _state.update { it.copy(lens = lens, lenses = lenses) }
             if (plan.video != null && abilitiesLens != lens) {
                 val (normal, slow) = session.videoChoices(lens)
+                val dual = runCatching { session.canFilmBothSides() }.getOrDefault(false)
                 abilitiesLens = lens
-                _state.update { it.copy(modes = it.modes.copy(abilities = VideoAbilities(normal, slow))) }
+                _state.update { it.copy(modes = it.modes.copy(abilities = VideoAbilities(normal, slow, dual))) }
             }
             if (_state.value.plan != plan) return
             val camera = bind(owner, plan) ?: return
@@ -312,6 +384,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             session.setFlash(_state.value.settings.flash)
             _state.update {
                 it.copy(
+                    modes = if (plan.night) it.modes.copy(nightNative = camera.night) else it.modes,
                     ready = true,
                     hasFlash = camera.hasFlash,
                     zoomRange = camera.zoomRange,
@@ -334,13 +407,14 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun bind(owner: LifecycleOwner, plan: CameraPlan): OpenedCamera? {
         val video = plan.video
         val attempts = if (video == null) {
-            listOf(plan, plan.copy(raw = false, largePreview = false))
+            listOf(plan, plan.copy(raw = false, largePreview = false), plan.copy(raw = false, largePreview = false, night = false))
         } else {
             listOf(
                 plan,
-                plan.copy(video = video.copy(stabilized = false)),
-                plan.copy(video = VideoSpec(minOf(video.quality, VideoQuality.FHD))),
-                plan.copy(video = VideoSpec(VideoQuality.HD)),
+                plan.copy(dual = false),
+                plan.copy(dual = false, video = video.copy(stabilized = false)),
+                plan.copy(dual = false, video = VideoSpec(minOf(video.quality, VideoQuality.FHD))),
+                plan.copy(dual = false, video = VideoSpec(VideoQuality.HD)),
             )
         }.distinct()
         var failure: RuntimeException? = null
@@ -348,7 +422,7 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             val targets = if (attempt.video == null) CameraEffect.PREVIEW else CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
             val effect = if (attempt.effects) liveEffects().effectFor(targets) else null
             try {
-                return session.bind(owner, attempt.lens, CameraSetup(attempt.video, effect, attempt.raw, attempt.largePreview))
+                return session.bind(owner, attempt.lens, CameraSetup(attempt.video, effect, attempt.raw, attempt.largePreview, attempt.night, attempt.dual))
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, "Camera refused $attempt", e)
                 failure = e
@@ -387,7 +461,11 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Đang quay hoặc đang chụp dở thì không đổi được gì phải mở lại camera. */
     private val busy: Boolean
-        get() = video.state.value != null || _state.value.let { it.stacking || it.capturing || it.countdown > 0 }
+        get() = video.state.value != null || boothBusy || _state.value.let { it.stacking || it.capturing || it.countdown > 0 }
+
+    /** Đang chụp hoặc đang xem lại một lượt photobooth. */
+    private val boothBusy: Boolean
+        get() = booth.state.value.let { it.running || it.review != null }
 
     fun changeModes(change: (ModeState) -> ModeState) {
         if (busy) return
@@ -397,7 +475,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         if (modes.mode != before.mode || modes.creative != before.creative) {
             _unfinished.value = UnfinishedShot()
             _autoProgress.value = 0f
-            if (!modes.guides) pickPose(null)
+            if (!modes.guides || before.creative == Creative.COPY) pickPose(null)
+            ghostJob?.cancel()
+            _ghost.value = null
+            if (modes.mode == CaptureMode.CREATIVE && modes.creative == Creative.DAILY) showDailyGhost()
         }
         _state.update { it.copy(modes = modes, error = null) }
         if (modes.lightBeauty != before.lightBeauty) lookStore.lightBeauty = modes.lightBeauty
@@ -463,6 +544,15 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (!settings.poses) _poseChoice.value = PoseChoice()
         if (settings.saveLocation != before.saveLocation) followLocation()
+        if (settings.remote != before.remote) {
+            if (settings.remote) remote.start() else remote.stop()
+            analyzer.onUpright = if (settings.remote) remote::offer else null
+        }
+        val watching = settings.gesture || settings.remote
+        if (watching != _state.value.modes.watchesPeople) {
+            _state.update { it.copy(modes = it.modes.copy(watchesPeople = watching)) }
+            applyLooks()
+        }
     }
 
     fun setTimer(seconds: Int) {
@@ -644,6 +734,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val current = _state.value
         when {
             video.state.value != null -> video.stop()
+            booth.state.value.running -> stopBooth()
+            booth.state.value.review != null -> Unit
             current.stacking -> finishStacking()
             !current.ready || current.capturing -> Unit
             current.countdown > 0 -> cancelCountdown()
@@ -656,12 +748,181 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         val modes = _state.value.modes
         when {
             modes.films -> startRecording()
+            modes.mode == CaptureMode.BOOTH -> startBooth()
+            modes.mode == CaptureMode.PHOTO && modes.night && modes.nightNative != true -> takeNightBurst()
             modes.mode != CaptureMode.CREATIVE -> takePhoto()
             modes.creative == Creative.CLONE -> takeClone()
             modes.creative == Creative.DOUBLE -> takeDouble()
             modes.creative == Creative.LIGHT -> startStacking()
             modes.creative == Creative.TRAIL -> takeTrail()
+            modes.creative == Creative.CLEAN_PLATE -> takeBurst(CLEAN_SHOTS, CLEAN_GAP_MILLIS) { shots.cleanPlate(it) }
+            modes.creative == Creative.GROUP -> takeBurst(GROUP_SHOTS, GROUP_GAP_MILLIS) { shots.bestTake(it) }
+            modes.creative == Creative.DAILY -> takeDaily()
             else -> takePhoto()
+        }
+    }
+
+    private fun takeNightBurst() = takeBurst(NIGHT_SHOTS, 0L) { shots.night(it) }
+
+    /** Chụp liền nhiều tấm vào bộ nhớ rồi gộp lại thành một. Nút chụp khóa tới khi lưu xong, để không cạn bộ nhớ. */
+    private fun takeBurst(count: Int, gapMillis: Long, merge: suspend (List<Bitmap>) -> Uri) = shoot {
+        var frames: List<Bitmap> = emptyList()
+        try {
+            frames = shots.burst(count, gapMillis, capture = { captureBitmap(BURST_SIDE) }) { _burst.value = it }
+            _burst.value = 0f
+            _state.update { it.copy(processing = it.processing + 1) }
+            try {
+                finish(merge(frames))
+            } finally {
+                _state.update { it.copy(processing = it.processing - 1) }
+            }
+        } finally {
+            _burst.value = 0f
+            frames.forEach(Bitmap::recycle)
+        }
+    }
+
+    private suspend fun captureBitmap(maxSide: Int, flash: Boolean = false): Bitmap = session.captureBitmap(
+        maxSide = maxSide,
+        screenFlash = screenFlashControl.takeIf { flash },
+        onStarted = { _state.update { it.copy(shots = it.shots + 1) } },
+    )
+
+    private fun startBooth() {
+        val options = _state.value.modes.booth
+        runBooth { booth.start(options) }
+    }
+
+    /** Ô ảnh ở điểm [x], [y] trên tờ đang xem lại, 0..1. */
+    fun boothCellAt(x: Float, y: Float): Int? = booth.cellAt(x, y)
+
+    /** Chụp lại một ô khi đang xem lại. */
+    fun retakeBooth(index: Int) {
+        if (booth.state.value.review == null) return
+        runBooth { booth.retake(index) }
+    }
+
+    private fun runBooth(work: suspend () -> Unit) {
+        if (!_state.value.ready || boothJob?.isActive == true || booth.state.value.saving) return
+        _state.update { it.copy(capturing = true, boothRunning = true, error = null) }
+        boothJob = viewModelScope.launch {
+            try {
+                guarded(R.string.error_capture, work)
+            } finally {
+                if (_state.value.modes.booth.trigger == BoothTrigger.POSE) pickPose(null)
+                _state.update { it.copy(capturing = false, boothRunning = false) }
+            }
+        }
+    }
+
+    /** Bấm nút chụp giữa chừng: bỏ cả lượt. */
+    private fun stopBooth() {
+        boothJob?.cancel()
+        booth.discard()
+    }
+
+    fun discardBooth() {
+        if (booth.state.value.saving) return
+        stopBooth()
+    }
+
+    fun saveBooth() {
+        if (booth.state.value.saving || booth.state.value.review == null) return
+        process { finish(booth.save(videoFiles, videoWriter)) }
+    }
+
+    /** Đợi người đứng đúng dáng gợi ý rồi giữ yên một chút. Đợi lâu quá thì chụp luôn. */
+    private suspend fun waitForBoothPose(index: Int) {
+        val suggestions = _poseChoice.value.suggestions
+        val pose = suggestions.getOrNull(index % maxOf(1, suggestions.size))
+        pickPose(pose)
+        val until = System.nanoTime() + POSE_WAIT_NANOS
+        var heldSince = 0L
+        while (System.nanoTime() < until) {
+            val now = System.nanoTime()
+            val ready = if (pose != null) _poseProgress.value?.matched == true else _guidance.value == Guidance.Good
+            if (!ready) {
+                heldSince = 0L
+            } else if (heldSince == 0L) {
+                heldSince = now
+            } else if (now - heldSince > POSE_HOLD_NANOS) {
+                return
+            }
+            delay(GUIDANCE_INTERVAL_MILLIS)
+        }
+    }
+
+    /** Chọn ảnh mẫu cho kiểu chụp giống ảnh này: ảnh hiện mờ, dáng của người trong ảnh thành dáng để làm theo. */
+    fun setReference(photo: Uri) {
+        ghostJob?.cancel()
+        ghostJob = viewModelScope.launch {
+            guarded(R.string.error_reference) {
+                val (image, landmarks) = shots.reference(photo)
+                _ghost.value = image.asImageBitmap()
+                val figure = landmarks?.let { Person.from(it, image.width.toFloat() / image.height) }?.figure()?.figure
+                if (figure == null) {
+                    pickPose(null)
+                    _state.update { it.copy(error = R.string.copy_no_person) }
+                } else {
+                    pickPose(ModelPose(REFERENCE_ID, figure.posture() ?: Posture.STANDING, 100, figure, emptySet()))
+                }
+            }
+        }
+    }
+
+    fun clearReference() {
+        ghostJob?.cancel()
+        _ghost.value = null
+        pickPose(null)
+    }
+
+    private fun showDailyGhost() {
+        ghostJob?.cancel()
+        ghostJob = viewModelScope.launch {
+            val last = dailyStore.load().lastOrNull()
+            _ghost.value = last?.let { runCatching { shots.thumbnail(it).asImageBitmap() }.getOrNull() }
+        }
+    }
+
+    private fun takeDaily() = shoot {
+        val photo = capture()
+        finish(photo)
+        _dailyCount.value = dailyStore.add(photo).size
+        showDailyGhost()
+    }
+
+    fun makeDailyVideo() {
+        if (_dailyCount.value < 2) return
+        process {
+            val (video, usable) = shots.dailyVideo(dailyStore.load(), videoFiles, videoWriter)
+            dailyStore.keep(usable)
+            _dailyCount.value = usable.size
+            _state.update { it.copy(lastPhoto = video, lastIsVideo = true) }
+        }
+    }
+
+    fun clearDaily() {
+        dailyStore.clear()
+        _dailyCount.value = 0
+        ghostJob?.cancel()
+        _ghost.value = null
+    }
+
+    /** Giơ tay: bắt đầu như bấm hẹn giờ, để kịp hạ tay xuống. */
+    private fun onGesture() {
+        val current = _state.value
+        if (!current.ready || busy) return
+        when {
+            current.modes.mode == CaptureMode.BOOTH -> fire()
+            else -> startCountdown(maxOf(current.timerSeconds, GESTURE_SECONDS))
+        }
+    }
+
+    private fun onRemote(command: Int) {
+        val current = _state.value
+        when (command) {
+            RemoteProtocol.SHUTTER -> onShutter()
+            RemoteProtocol.TIMER -> if (current.ready && !busy) startCountdown(maxOf(current.timerSeconds, GESTURE_SECONDS))
         }
     }
 
@@ -879,6 +1140,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 stagePerson(person, seen, frame?.aspectRatio ?: _photo.value.aspectRatio, now)
                 face = person?.head?.let { faceOnPreview(it, frame, mirrored = state.lens == Lens.FRONT) }
                 if (state.ready && _manual.value.focusDiopters == null) followFace(now)
+                if (state.settings.gesture && gestureTrigger.update(person?.handRaised() == true, now)) onGesture()
+                if (state.settings.remote) {
+                    val boothNow = booth.state.value
+                    remote.send(
+                        RemoteStatus(
+                            countdown = maxOf(state.countdown, boothNow.countdown),
+                            busy = state.capturing,
+                            recording = video.state.value != null,
+                            films = state.modes.films,
+                        ),
+                    )
+                }
                 if (state.ready && state.modes.guides && state.autoShutter && !state.capturing && state.countdown == 0) {
                     // Đã chọn dáng thì phải đúng cả dáng mới tự chụp.
                     val posed = _poseChoice.value.picked == null || _poseProgress.value?.matched == true
@@ -912,6 +1185,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         // Camera đóng theo màn hình, nên dừng ngay để video kịp ghi xong.
         video.stop()
         _state.update { it.copy(stacking = false) }
+        // Camera đóng nên không chụp tiếp được. Ảnh đang xem lại thì vẫn giữ.
+        if (booth.state.value.running) stopBooth()
         resetControls()
     }
 
@@ -949,6 +1224,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        remote.stop()
+        analyzer.onUpright = null
         effects?.close()
         studio.close()
         analyzer.close()
@@ -971,5 +1248,18 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         const val FOCUS_TIMEOUT_MILLIS = 5_000L
         const val BRIGHTEN_EV = 1f
         const val MAX_CLONES = 5
+        const val SCREEN_FLASH_MILLIS = 250L
+        const val BOOTH_SIDE = 2400
+        const val BURST_SIDE = 2400
+        const val NIGHT_SHOTS = 6
+        const val CLEAN_SHOTS = 6
+        const val CLEAN_GAP_MILLIS = 400L
+        const val GROUP_SHOTS = 5
+        const val GROUP_GAP_MILLIS = 250L
+        const val POSE_WAIT_NANOS = 12_000_000_000L
+        const val POSE_HOLD_NANOS = 700_000_000L
+        const val GESTURE_SECONDS = 3
+        const val REFERENCE_ID = "reference"
+        const val GHOST_ALPHA = 0.4f
     }
 }

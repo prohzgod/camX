@@ -59,6 +59,13 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
     /** Biểu đồ sáng tối của khung hình, vài lần mỗi giây. Chỉ có khi [histogramWanted]. */
     val histogram: StateFlow<Histogram?> = _histogram.asStateFlow()
 
+    /**
+     * Nhận khung hình đã xoay cho người đứng thẳng, ngay trên luồng phân tích. Ảnh này dùng lại cho khung sau, nên
+     * phải chép ra trước khi trả về.
+     */
+    @Volatile
+    var onUpright: ((Bitmap) -> Unit)? = null
+
     @Volatile
     var histogramWanted = false
         set(value) {
@@ -193,6 +200,7 @@ class PoseAnalyzer(context: Context) : ImageAnalysis.Analyzer, AutoCloseable {
         val detector = detector ?: return
         val bitmap = upright.rotate(source, uprightDegrees)
         val brightness = BrightnessMap.from(bitmap)
+        onUpright?.invoke(bitmap)
         if (histogramWanted && arrivedAt - lastHistogramNanos >= HISTOGRAM_EVERY_NANOS) {
             lastHistogramNanos = arrivedAt
             _histogram.value = Histogram.from(bitmap)
